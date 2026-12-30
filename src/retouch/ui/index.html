@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>touch-me</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>touch-me</h1>
+  <span class="demo">Design demo: nothing is really processed</span>
+  <div class="run" id="run"></div>
+</header>
+
+<main id="app">
+  <aside class="queue" aria-label="Videos">
+    <div class="head"><h2>Videos</h2><button id="add">Add videos</button></div>
+    <ul id="list"></ul>
+    <p class="note" id="saveNote">Results are saved next to each original.</p>
+  </aside>
+
+  <section class="work" aria-label="Preview">
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Layout">
+        <button data-view="side">Side by side</button><button data-view="wipe">Divider</button>
+      </div>
+      <div class="zoom">
+        <button id="zoomOut" aria-label="Zoom out">−</button>
+        <button id="zoomFit" title="Fit to window">Fit</button>
+        <button id="zoomIn" aria-label="Zoom in">+</button>
+      </div>
+    </div>
+    <div class="stage" id="stage">
+      <div class="pane" id="paneA"><canvas id="cvA"></canvas><span class="tag">Original</span></div>
+      <div class="pane" id="paneB">
+        <canvas id="cvB"></canvas>
+        <span class="tag left" id="tagOrig">Original</span>
+        <span class="tag" id="tagNew">Retouched</span>
+        <div class="wipe" id="wipe" role="slider" tabindex="0" aria-label="Divider position" aria-valuemin="0" aria-valuemax="100"></div>
+        <div class="over" id="over"></div>
+      </div>
+      <div class="empty" id="empty">
+        <h2>Add a video to get started</h2>
+        <p>Your originals are never changed.</p>
+        <button class="primary" id="add2">Add videos</button>
+      </div>
+    </div>
+    <div class="transport">
+      <button id="back" aria-label="Previous frame" title="Previous frame (←)">‹</button>
+      <button id="play" title="Play or pause (space)">Play</button>
+      <button id="fwd" aria-label="Next frame" title="Next frame (→)">›</button>
+      <output id="time"></output>
+      <span class="gap"></span>
+      <button id="pvClip">Preview 2 seconds</button>
+      <button id="pvFrame">Preview this frame</button>
+    </div>
+    <div class="timeline" id="timeline" role="slider" tabindex="0" aria-label="Timeline" aria-valuemin="0">
+      <div class="marks" id="marks"></div>
+      <canvas id="strip"></canvas>
+      <div class="head-line" id="playhead"></div>
+    </div>
+  </section>
+
+  <aside class="settings" aria-label="Settings">
+    <fieldset id="fs">
+      <h2>Settings</h2>
+      <div class="seg wide" role="group" aria-label="Who these settings are for">
+        <button data-scope="shared">All videos</button><button data-scope="own">Only this one</button>
+      </div>
+      <p class="note" id="scopeNote"></p>
+      <button class="full" id="applyAll">Use these for all videos</button>
+
+      <label class="lab" for="profile">Profile</label>
+      <select id="profile"></select>
+      <div class="links" id="profLinks"></div>
+
+      <div id="sliders"></div>
+      <button class="text" id="reset">Reset to profile</button>
+    </fieldset>
+    <p class="note" id="lockNote" hidden>Settings are locked while the queue runs.</p>
+  </aside>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <form method="dialog" id="dlgForm">
+    <h2 id="dlgTitle">Save as a new profile</h2>
+    <label for="pname">Name</label>
+    <input id="pname" maxlength="30" autocomplete="off">
+    <p class="err" id="perr" role="alert"></p>
+    <label class="check"><input type="checkbox" id="pdef"> Start with this profile every time</label>
+    <div class="row"><button type="button" id="pcancel">Cancel</button><button class="primary" value="ok">Save profile</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script src="fake.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
