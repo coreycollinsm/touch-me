@@ -1,13 +1,14 @@
 """Retouching one frame."""
 
+from collections import deque
 from dataclasses import dataclass
 
 import cv2
 import numpy as np
 
 from .color import from_linear, to_linear, to_preview
-from .face import WORK, Crop, FaceFinder, crop_around
-from .skin import Abpn, correct
+from .face import WORK, Crop, FaceFinder
+from .skin import Abpn, calm_level, correct
 from .teeth import clean_teeth
 
 EXPOSURE = 0.55  # HLG is exposed for bright displays; bring faces to normal levels
@@ -22,6 +23,45 @@ class Analysis:
     skin: np.ndarray
     teeth: np.ndarray  # log color gain for the teeth, kept apart from the skin's
     tooth_mask: np.ndarray
+    features: np.ndarray | None  # eyes, brows, lips, nostrils; None without landmarks
+
+
+@dataclass
+class View:
+    crop: Crop
+    image: np.ndarray
+    skin: np.ndarray
+    face: np.ndarray
+    features: np.ndarray
+    points: np.ndarray | None
+    calm: float | None  # redness of the calmer skin in view
+    glance: np.ndarray  # tiny copy of the whole frame, for noticing cuts
+
+
+class SkinReference:
+    """Remembers the person's normal skin tone from frames where they face the camera.
+
+    In profile, or behind a hand, the skin in view may be mostly red, so judging
+    "normal" from that frame alone would leave the redness in. The middle value of the last
+    two seconds is used, so a pale hand passing by doesn't count as the new normal.
+    """
+
+    def __init__(self, fps):
+        self._recent = deque(maxlen=max(1, round(fps * 2)))
+        self._glance = None
+
+    def shift(self, seen):
+        """How much to move this frame's own estimate. Call once per frame, in order."""
+        if seen.calm is None:
+            return 0.0
+        facing = seen.points is not None
+        cut = self._glance is not None and np.abs(seen.glance - self._glance).mean() > 0.15
+        self._glance = seen.glance
+        if cut and facing:
+            self._recent.clear()
+        if facing or not self._recent:
+            self._recent.append(seen.calm)
+        return float(np.clip(np.median(self._recent) - seen.calm, -10, 10))
 
 
 class FrameRetoucher:
@@ -32,21 +72,40 @@ class FrameRetoucher:
         self.finder = FaceFinder()
         self.abpn = None if look == "simple" else Abpn()
 
-    def analyze(self, frame):
-        """Returns an Analysis, or None when there is no face."""
+    def look_at(self, frame):
+        """Find the face and skin. Returns a View, or None when no facial skin is visible."""
         height, width = frame.shape[:2]
         half = cv2.resize(frame, (width // 2, height // 2), interpolation=cv2.INTER_AREA)
         quarter = cv2.resize(half, (width // 4, height // 4), interpolation=cv2.INTER_AREA)
-        points = self.finder.landmarks(self._preview8(quarter))
-        if points is None:
+        small = self._preview8(quarter)
+        found = self.finder.locate(small, width, height)
+        if found is None:
             return None
-        points *= 4
-        crop = crop_around(points, width, height)
+        points, crop = found
         image = self.view(half, crop, 2)
-        to_crop = crop.warp()
-        points = points @ to_crop[:, :2].T + to_crop[:, 2]
-        skin, face = self.finder.skin_masks((image * 255).astype(np.uint8), points)
-        return Analysis(crop, image, self._gain(image, skin, face), skin, *clean_teeth(image, points))
+        if points is not None:
+            to_crop = crop.warp()
+            points = points @ to_crop[:, :2].T + to_crop[:, 2]
+        skin, face, features = self.finder.skin_masks((image * 255).astype(np.uint8), points)
+        glance = cv2.resize(small, (32, 32), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+        return View(crop, image, skin, face, features, points, calm_level(image, skin), glance)
+
+    def correct(self, seen, shift=0.0):
+        """Work out the corrections for a View."""
+        gain = self._gain(seen.image, seen.skin, seen.face, shift)
+        if seen.points is None:
+            nothing = np.zeros_like(seen.skin)
+            return Analysis(seen.crop, seen.image, gain, seen.skin,
+                            np.zeros_like(seen.image), nothing, None)
+        return Analysis(seen.crop, seen.image, gain, seen.skin,
+                        *clean_teeth(seen.image, seen.points), seen.features)
+
+    def analyze(self, frame, reference=None):
+        """Both steps at once. Returns an Analysis, or None when no facial skin is visible."""
+        seen = self.look_at(frame)
+        if seen is None:
+            return None
+        return self.correct(seen, reference.shift(seen) if reference else 0.0)
 
     def view(self, reduced, crop, factor):
         """Normal-color analysis crop, taken from a frame already shrunk by `factor`."""
@@ -58,13 +117,13 @@ class FrameRetoucher:
     def _preview8(self, image):
         return (to_preview(to_linear(image, self.hlg), self.exposure) * 255).astype(np.uint8)
 
-    def _gain(self, image, skin, face):
+    def _gain(self, image, skin, face, shift):
         if self.look == "simple":
-            return correct(image, skin, face, redness=0.65)
+            return correct(image, skin, face, redness=0.65, shift=shift)
         if self.look == "abpn":
             return self.abpn.gain(image, skin)
         base = self.abpn.gain(image, np.ones_like(skin), strength=0.6)
-        return correct(image, skin, face, self.abpn.blemishes(image), base)
+        return correct(image, skin, face, self.abpn.blemishes(image), base, shift=shift)
 
     def apply(self, frame, crop, gain):
         """Apply a gain map to the full-resolution frame."""

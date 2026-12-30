@@ -6,7 +6,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .frame import FrameRetoucher
+from .frame import FrameRetoucher, SkinReference
 from .track import Tracker
 from .video import VideoInfo, VideoWriter, finish, read_frames
 
@@ -21,10 +21,14 @@ def retouch_video(info: VideoInfo, output: Path, progress=lambda done, touched: 
             local.retoucher = FrameRetoucher(info.is_hlg)
         return local.retoucher
 
-    def analyze(frame):
-        return retoucher().analyze(frame)
+    def look_at(frame):
+        return retoucher().look_at(frame)
+
+    def correct(seen, shift):
+        return retoucher().correct(seen, shift)
 
     main = FrameRetoucher(info.is_hlg, look="simple")  # for tracking and applying only
+    reference = SkinReference(float(info.fps))
     tracker = Tracker(main, float(info.fps))
     done = touched = 0
     with tempfile.TemporaryDirectory(prefix=".retouch-", dir=output.parent) as folder:
@@ -34,7 +38,7 @@ def retouch_video(info: VideoInfo, output: Path, progress=lambda done, touched: 
         frames = read_frames(info)
         try:
             with ThreadPoolExecutor(WORKERS) as analyzers, ThreadPoolExecutor(2) as appliers:
-                analyzing, applying = deque(), deque()
+                looking, analyzing, applying = deque(), deque(), deque()
 
                 def write_one():
                     nonlocal done, touched
@@ -44,9 +48,18 @@ def retouch_video(info: VideoInfo, output: Path, progress=lambda done, touched: 
                     touched += changed
                     progress(done, touched)
 
+                def correct_one():
+                    frame, result = looking.popleft()
+                    seen = result.result()
+                    job = None if seen is None else analyzers.submit(
+                        correct, seen, reference.shift(seen))
+                    analyzing.append((frame, job))
+                    if len(analyzing) > WORKERS:
+                        track_one()
+
                 def track_one():
-                    frame, result = analyzing.popleft()
-                    steady = tracker.step(frame, result.result())
+                    frame, job = analyzing.popleft()
+                    steady = tracker.step(frame, job and job.result())
                     if steady is None:
                         applying.append((False, appliers.submit(lambda f=frame: f)))
                     else:
@@ -56,9 +69,11 @@ def retouch_video(info: VideoInfo, output: Path, progress=lambda done, touched: 
                         write_one()
 
                 for frame in frames:
-                    analyzing.append((frame, analyzers.submit(analyze, frame)))
-                    if len(analyzing) > WORKERS:
-                        track_one()
+                    looking.append((frame, analyzers.submit(look_at, frame)))
+                    if len(looking) > 1:
+                        correct_one()
+                while looking:
+                    correct_one()
                 while analyzing:
                     track_one()
                 while applying:

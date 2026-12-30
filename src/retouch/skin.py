@@ -34,11 +34,23 @@ def _protected(lab, local):
     return blur((np.clip((dark - 3) / 3, 0, 1) * not_red).astype(np.float32), 1.5)
 
 
-def correct(preview, skin, face, blemish=None, base=None, redness=0.55, spots=0.8):
+def calm_level(preview, skin):
+    """How red this person's calmer skin is in this frame (Lab a)."""
+    small = cv2.resize(preview, (256, 256), interpolation=cv2.INTER_AREA)
+    core = cv2.resize(skin, (256, 256), interpolation=cv2.INTER_AREA)
+    core = core * (core > 0.5)
+    if (core > 0.5).sum() < 50:
+        return None
+    a = masked_blur(cv2.cvtColor(small, cv2.COLOR_RGB2Lab)[..., 1], core, 1.5)
+    return float(np.percentile(a[core > 0.5], 30))
+
+
+def correct(preview, skin, face, blemish=None, base=None, redness=0.55, spots=0.8, shift=0.0):
     """Even out redness everywhere on the skin; fade red spots on the face only.
 
     `blemish` is an optional 0-1 map that lets small, sharp spots be faded too.
     `base` is an optional gain map (from ABPN) applied first, also face only.
+    `shift` moves the target when too little calm skin is in view to judge it from.
     """
     lab = cv2.cvtColor(preview, cv2.COLOR_RGB2Lab)
     core = skin * (skin > 0.5)
@@ -63,6 +75,7 @@ def correct(preview, skin, face, blemish=None, base=None, redness=0.55, spots=0.
     # Redness: pull areas redder than this person's calmer skin toward it.
     a = masked_blur(out[..., 1], core, 6)
     calm = np.percentile(a[core > 0.5], 30) if (core > 0.5).any() else 0
+    calm += shift
     excess = np.maximum(a - calm, 0) * redness
     out[..., 1] -= excess
     out[..., 0] += excess * 0.25  # red skin is also slightly darker

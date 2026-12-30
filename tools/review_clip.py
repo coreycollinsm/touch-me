@@ -10,7 +10,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from retouch.frame import FrameRetoucher
+from retouch.frame import FrameRetoucher, SkinReference
 from retouch.track import Tracker
 from retouch.video import VideoWriter, probe, read_frames
 
@@ -19,6 +19,7 @@ start, seconds = float(sys.argv[3]), float(sys.argv[4])
 out.mkdir(parents=True, exist_ok=True)
 retoucher = FrameRetoucher(video.is_hlg)
 tracker = Tracker(retoucher, float(video.fps))
+reference = SkinReference(float(video.fps))
 SIDE = 1440
 spent = dict.fromkeys(["read", "analyze", "track", "apply"], 0.0)
 pairs, box = [], None
@@ -34,7 +35,7 @@ def lap(name):
 clock = time.perf_counter()
 for frame in read_frames(video, start, seconds):
     lap("read")
-    found = retoucher.analyze(frame)
+    found = retoucher.analyze(frame, reference)
     lap("analyze")
     steady = tracker.step(frame, found)
     lap("track")
