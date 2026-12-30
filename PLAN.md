@@ -36,7 +36,7 @@ The look is "good skin day," not "beauty filter": calm redness and fade blemishe
 | Face location | MediaPipe |
 | Skin movement, masks, blending | OpenCV, NumPy |
 | Running AI models | ONNX Runtime |
-| Retouching model | ABPN, only if it passes the Phase 1 checks |
+| Retouching model | ABPN (passed the Phase 1 checks), plus our own redness correction |
 
 ## How we work through it
 
@@ -60,13 +60,13 @@ Also pause if something needs an account, a payment, or a change to the ground r
 
 ## Phase 1: One good-looking frame
 
-- [ ] Extract several full-quality frames, covering different head angles
-- [ ] Settle how HDR is handled: a normal-color copy for analysis, with corrections applied to the original HDR frame
-- [ ] Build the skin mask, excluding glasses, eyes, brows, lips, nostrils and hair, and protecting stubble
-- [ ] Build the simple version: even out redness, fade small spots, keep fine texture
-- [ ] Check ABPN: license, download without a login, runs on this Mac
-- [ ] If it passes, run it on the same frames
-- [ ] Save side-by-side comparisons and choose the default look
+- [x] Extract several full-quality frames, covering different head angles
+- [x] Settle how HDR is handled: a normal-color copy for analysis, with corrections applied to the original HDR frame
+- [x] Build the skin mask, excluding glasses, eyes, brows, lips, nostrils and hair, and protecting stubble
+- [x] Build the simple version: even out redness, fade small spots, keep fine texture
+- [x] Check ABPN: license, download without a login, runs on this Mac
+- [x] If it passes, run it on the same frames
+- [x] Save side-by-side comparisons and choose the default look (recommended: combined; awaiting user review)
 
 **Done when:** the result looks natural at full size on every test frame, with glasses and stubble untouched.
 **If ABPN fails a check:** continue with the simple version. The rest of the plan does not depend on ABPN.
@@ -128,7 +128,7 @@ Also pause if something needs an account, a payment, or a change to the ground r
 | Safe stop | Status | Notes |
 |---|---|---|
 | 0. Setup | Done | Python 3.12, FFmpeg 9.1. Sample is 549 frames, 10-bit HLG with Dolby Vision 8.4 metadata |
-| 1. One frame | Not started | |
+| 1. One frame | Awaiting review | ABPN is Apache 2.0, no login, runs locally. Three looks built: simple, ABPN, combined (recommended). Spot removal is face only, so neck moles stay; a pinkish mole on the face could still be mistaken for a pimple |
 | 2. One second | Not started | |
 | 3. Full sample | Not started | |
 | 4. Command | Not started | |
