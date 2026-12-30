@@ -1,14 +1,24 @@
 """Retouching one frame."""
 
+from dataclasses import dataclass
+
 import cv2
 import numpy as np
 
 from .color import from_linear, to_linear, to_preview
-from .face import WORK, FaceFinder, crop_around
+from .face import WORK, Crop, FaceFinder, crop_around
 from .skin import Abpn, correct
 
 EXPOSURE = 0.55  # HLG is exposed for bright displays; bring faces to normal levels
 LOOKS = ("simple", "abpn", "combined")
+
+
+@dataclass
+class Analysis:
+    crop: Crop
+    image: np.ndarray  # normal-color face crop, 0-1
+    gain: np.ndarray  # log color gain per crop pixel
+    skin: np.ndarray
 
 
 class FrameRetoucher:
@@ -20,22 +30,30 @@ class FrameRetoucher:
         self.abpn = None if look == "simple" else Abpn()
 
     def analyze(self, frame):
-        """Returns (crop, gain map, skin mask), or None when there is no face."""
+        """Returns an Analysis, or None when there is no face."""
         height, width = frame.shape[:2]
         half = cv2.resize(frame, (width // 2, height // 2), interpolation=cv2.INTER_AREA)
-        preview = to_preview(to_linear(half, self.hlg), self.exposure)
-        points = self.finder.landmarks((preview * 255).astype(np.uint8))
+        quarter = cv2.resize(half, (width // 4, height // 4), interpolation=cv2.INTER_AREA)
+        points = self.finder.landmarks(self._preview8(quarter))
         if points is None:
             return None
-        points *= 2
+        points *= 4
         crop = crop_around(points, width, height)
+        image = self.view(half, crop, 2)
         to_crop = crop.warp()
-        from_half = to_crop @ np.float32([[2, 0, 0], [0, 2, 0], [0, 0, 1]])
-        face = cv2.warpAffine(preview, from_half, (WORK, WORK), flags=cv2.INTER_AREA,
-                              borderMode=cv2.BORDER_REPLICATE)
         points = points @ to_crop[:, :2].T + to_crop[:, 2]
-        skin, face_only = self.finder.skin_masks((face * 255).astype(np.uint8), points)
-        return crop, self._gain(face, skin, face_only), skin
+        skin, face = self.finder.skin_masks((image * 255).astype(np.uint8), points)
+        return Analysis(crop, image, self._gain(image, skin, face), skin)
+
+    def view(self, reduced, crop, factor):
+        """Normal-color analysis crop, taken from a frame already shrunk by `factor`."""
+        matrix = crop.warp() @ np.float32([[factor, 0, 0], [0, factor, 0], [0, 0, 1]])
+        cut = cv2.warpAffine(reduced, matrix, (WORK, WORK), flags=cv2.INTER_LINEAR,
+                             borderMode=cv2.BORDER_REPLICATE)
+        return to_preview(to_linear(cut, self.hlg), self.exposure)
+
+    def _preview8(self, image):
+        return (to_preview(to_linear(image, self.hlg), self.exposure) * 255).astype(np.uint8)
 
     def _gain(self, image, skin, face):
         if self.look == "simple":
@@ -55,7 +73,7 @@ class FrameRetoucher:
         full = cv2.warpAffine(gain, matrix, (x1 - x0, y1 - y0),
                               flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
         region = frame[y0:y1, x0:x1]
-        changed = from_linear(to_linear(region, self.hlg) * np.exp(full), self.hlg)
+        changed = from_linear(to_linear(region, self.hlg) * cv2.exp(full), self.hlg)
         out = frame.copy()
         touched = np.abs(full).max(axis=2, keepdims=True) > 1e-3
         out[y0:y1, x0:x1] = np.where(touched, changed, region)

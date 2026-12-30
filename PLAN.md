@@ -66,7 +66,7 @@ Also pause if something needs an account, a payment, or a change to the ground r
 - [x] Build the simple version: even out redness, fade small spots, keep fine texture
 - [x] Check ABPN: license, download without a login, runs on this Mac
 - [x] If it passes, run it on the same frames
-- [x] Save side-by-side comparisons and choose the default look (recommended: combined; awaiting user review)
+- [x] Save side-by-side comparisons and choose the default look (combined, approved)
 
 **Done when:** the result looks natural at full size on every test frame, with glasses and stubble untouched.
 **If ABPN fails a check:** continue with the simple version. The rest of the plan does not depend on ABPN.
@@ -74,12 +74,12 @@ Also pause if something needs an account, a payment, or a change to the ground r
 
 ## Phase 2: One steady second
 
-- [ ] Track the face through a one-second section with head movement
-- [ ] Follow actual skin movement between frames so fixes stay attached
-- [ ] Remember blemishes over time so they do not blink in and out
-- [ ] Smooth the mask and strength over time
-- [ ] Re-anchor when tracking drifts, and reset at scene cuts
-- [ ] Measure flicker against the original, and time each stage
+- [x] Track the face through a one-second section with head movement
+- [x] Follow actual skin movement between frames so fixes stay attached
+- [x] Remember blemishes over time so they do not blink in and out
+- [x] Smooth the mask and strength over time
+- [x] Re-anchor when tracking drifts, and reset at scene cuts
+- [x] Measure flicker against the original, and time each stage
 
 **Done when:** no visible flicker, sliding or mask edges at normal speed or slowed down, and there is a measured frames-per-second figure.
 **Safe stop 2 (best place to review motion):** a one-second before/after clip and a real time estimate for longer videos.
@@ -89,7 +89,10 @@ Also pause if something needs an account, a payment, or a change to the ground r
 - [ ] Process frames as a stream, so memory use stays flat and frames are not all saved to disk
 - [ ] Save as 10-bit HEVC, keeping HDR color, orientation, resolution and frame timing
 - [ ] Copy the main audio across unchanged; keep spatial audio if FFmpeg supports it, otherwise note the loss
-- [ ] Leave frames untouched when no face is found
+- [ ] No face in the frame, or head turned away: skip all the heavy work and pass the frame through untouched (this also makes those stretches much faster)
+- [ ] Fade the correction out and back in around those stretches, so it never snaps on or off
+- [ ] Bridge very short misses (a few frames) by carrying the correction along with the motion
+- [ ] Test this with a clip that has a stretch with no visible face
 - [ ] Check the output: frame count, duration, color tags, audio sync, memory use
 
 **Done when:** the full 9-second clip plays correctly in QuickTime and matches the original apart from the skin.
@@ -111,6 +114,7 @@ Also pause if something needs an account, a payment, or a change to the ground r
 - Speed improvements, guided by the Phase 2 timings
 - A single optional strength setting
 - More than one face
+- For long stretches with no face, copy the original video across without re-saving it (faster still, but joining the pieces cleanly is tricky)
 - Generative fill for blemishes the simple approach cannot handle
 
 ## Main risks
@@ -128,7 +132,7 @@ Also pause if something needs an account, a payment, or a change to the ground r
 | Safe stop | Status | Notes |
 |---|---|---|
 | 0. Setup | Done | Python 3.12, FFmpeg 9.1. Sample is 549 frames, 10-bit HLG with Dolby Vision 8.4 metadata |
-| 1. One frame | Awaiting review | ABPN is Apache 2.0, no login, runs locally. Three looks built: simple, ABPN, combined (recommended). Spot removal is face only, so neck moles stay; a pinkish mole on the face could still be mistaken for a pimple |
-| 2. One second | Not started | |
+| 1. One frame | Approved (combined look) | ABPN is Apache 2.0, no login, runs locally. Three looks built: simple, ABPN, combined (recommended). Spot removal is face only, so neck moles stay; a pinkish mole on the face could still be mistaken for a pimple |
+| 2. One second | Awaiting review | Tested on 4.4-5.4s plus two half-second sections. Tracking cuts correction flicker from about 0.30% to 0.10% per frame; sliding stays within 1.3 px at 4K. Speed about 2.4 frames per second before saving. Scene-cut reset and no-face frames tested |
 | 3. Full sample | Not started | |
 | 4. Command | Not started | |

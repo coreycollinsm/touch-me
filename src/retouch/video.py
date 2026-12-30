@@ -75,3 +75,49 @@ def read_frame(info: VideoInfo, seconds: float) -> np.ndarray:
     if not raw:
         raise ValueError(f"No frame at {seconds}s in {info.path}")
     return np.frombuffer(raw, np.uint16).reshape(info.height, info.width, 3)
+
+
+def read_frames(info: VideoInfo, start: float = 0, seconds: float | None = None):
+    """Yield frames in order, as 16-bit RGB in the video's own color space."""
+    limit = [] if seconds is None else ["-t", str(seconds)]
+    process = subprocess.Popen(
+        ["ffmpeg", "-v", "error", "-ss", str(start), *limit, "-i", str(info.path),
+         "-map", "0:v:0", "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb48le", "-"],
+        stdout=subprocess.PIPE)
+    size = info.width * info.height * 6
+    try:
+        while len(raw := process.stdout.read(size)) == size:
+            yield np.frombuffer(raw, np.uint16).reshape(info.height, info.width, 3)
+    finally:
+        process.stdout.close()
+        process.wait()
+
+
+class VideoWriter:
+    """Encode 16-bit RGB frames to 10-bit HEVC, keeping the source's color description."""
+
+    def __init__(self, path, info: VideoInfo, width, height, fps, mbps=60):
+        def known(value, fallback):
+            return fallback if value in ("unknown", None) else value
+
+        matrix = known(info.matrix, "bt709")
+        primaries = known(info.primaries, "bt709")
+        transfer = known(info.transfer, "bt709")
+        # Labels must be set on the frames themselves; the encoder ignores plain flags.
+        labels = (f"setparams=range=tv:colorspace={matrix}"
+                  f":color_primaries={primaries}:color_trc={transfer}")
+        self._process = subprocess.Popen(
+            ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb48le",
+             "-s", f"{width}x{height}", "-r", str(fps), "-i", "-",
+             "-vf", f"scale=out_color_matrix={matrix}:out_range=tv,format=p010le,{labels}",
+             "-c:v", "hevc_videotoolbox", "-profile:v", "main10", "-b:v", f"{mbps}M",
+             "-tag:v", "hvc1", str(path)],
+            stdin=subprocess.PIPE)
+
+    def write(self, frame):
+        self._process.stdin.write(np.ascontiguousarray(frame).data)
+
+    def close(self):
+        self._process.stdin.close()
+        if self._process.wait():
+            raise RuntimeError("FFmpeg could not save the video")
