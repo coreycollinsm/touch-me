@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .problem import Problem
 from .spatial import repair
 
 
@@ -28,6 +29,7 @@ class VideoInfo:
     color_range: str
     audio: tuple[str, ...]
     mbps: float
+    start: float = 0.0  # when the file's own clock begins
 
     @property
     def is_hlg(self) -> bool:
@@ -67,13 +69,55 @@ def probe(path: str | Path) -> VideoInfo:
         color_range=video.get("color_range", "unknown"),
         audio=tuple(s["codec_name"] for s in data["streams"] if s["codec_type"] == "audio"),
         mbps=float(video.get("bit_rate") or data["format"].get("bit_rate") or 40e6) / 1e6,
+        start=float(data["format"].get("start_time") or 0),
     )
+
+
+def open_video(path: Path) -> VideoInfo:
+    """Like probe, but explains what's wrong with a file that can't be used."""
+    if not path.exists():
+        raise Problem("There is no file here. Check the path, or drag the video into the window.")
+    if not path.is_file():
+        raise Problem("That is a folder, not a video.")
+    try:
+        info = probe(path)
+    except (subprocess.CalledProcessError, ValueError, KeyError, ZeroDivisionError):
+        raise Problem("This doesn't look like a video that can be read.") from None
+    if info.transfer == "smpte2084":
+        raise Problem("This kind of HDR (HDR10/PQ) isn't supported yet. iPhone HDR is.")
+    return info
+
+
+def _from(seconds: float):
+    # Seeking to 0 isn't harmless: in some trimmed videos it skips the first few frames.
+    return ["-ss", str(seconds)] if seconds else []
+
+
+def read_small(info: VideoInfo, longest: int, filters: str = "", start: float = 0,
+               seconds: float | None = None, only_key: bool = False):
+    """Yield shrunken frames, as 16-bit RGB in the video's own color space."""
+    scale = min(1, longest / max(info.width, info.height))
+    width, height = (max(2, round(x * scale / 2) * 2) for x in (info.width, info.height))
+    process = subprocess.Popen(
+        ["ffmpeg", "-v", "error", *(["-skip_frame", "nokey"] if only_key else []),
+         *_from(start), *([] if seconds is None else ["-t", str(seconds)]),
+         "-i", str(info.path), "-map", "0:v:0",
+         "-vf", f"{filters + ',' if filters else ''}scale={width}:{height}:flags=area",
+         "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb48le", "-"],
+        stdout=subprocess.PIPE, start_new_session=True)
+    size = width * height * 6
+    try:
+        while len(raw := process.stdout.read(size)) == size:
+            yield np.frombuffer(raw, np.uint16).reshape(height, width, 3)
+    finally:
+        process.stdout.close()
+        process.wait()
 
 
 def read_frame(info: VideoInfo, seconds: float) -> np.ndarray:
     """One frame at `seconds`, as 16-bit RGB in the video's own color space."""
     raw = subprocess.run(
-        ["ffmpeg", "-v", "error", "-ss", str(seconds), "-i", str(info.path),
+        ["ffmpeg", "-v", "error", *_from(seconds), "-i", str(info.path),
          "-map", "0:v:0", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb48le", "-"],
         check=True, capture_output=True,
     ).stdout
@@ -86,7 +130,7 @@ def read_frames(info: VideoInfo, start: float = 0, seconds: float | None = None)
     """Yield frames in order, as 16-bit RGB in the video's own color space."""
     limit = [] if seconds is None else ["-t", str(seconds)]
     process = subprocess.Popen(
-        ["ffmpeg", "-v", "error", "-ss", str(start), *limit, "-i", str(info.path),
+        ["ffmpeg", "-v", "error", *_from(start), *limit, "-i", str(info.path),
          "-map", "0:v:0", "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb48le", "-"],
         stdout=subprocess.PIPE, start_new_session=True)  # so Ctrl-C reaches us, not FFmpeg
     size = info.width * info.height * 6

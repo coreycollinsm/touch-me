@@ -1,6 +1,6 @@
 # touch-me 0.2.0: interface plan
 
-**Status:** Step 1, design approved; step 2 is done; step 3 is in progress. Work happens on the `gui` branch; `main` stays as released.
+**Status:** Step 1, design approved; step 2 is done; step 3 is built and waiting for a try on real footage. Work happens on the `gui` branch; `main` stays as released.
 
 ## Goal
 
@@ -50,12 +50,12 @@ Each slider runs 0 to 100. 0 is off and 50 is today's look. The top end gets tun
 - [x] `touchme video.mov --profile NAME`; without it, the default profile is used
 
 ### 3. Real videos and single-frame previews
-- [ ] `touchme` starts the local server and opens the page
-- [ ] Add videos through the normal Mac file picker (a browser hides where a dropped file lives)
-- [ ] Output folder through the normal Mac folder picker
-- [ ] Timeline and exact-frame stills made by Python, so both sides have matching color, including HDR
-- [ ] Single-frame preview that reads nearby frames first, so it matches the finished video
-- [ ] Reuse the face analysis when a slider moves
+- [x] `touchme` starts the local server and opens the page
+- [x] Add videos through the normal Mac file picker (a browser hides where a dropped file lives)
+- [x] Output folder through the normal Mac folder picker
+- [x] Timeline and exact-frame stills made by Python, so both sides have matching color, including HDR
+- [x] Single-frame preview that reads nearby frames first, so it matches the finished video
+- [x] Reuse the face analysis when a slider moves
 - [ ] **Pause: user tries it on real footage**
 
 ### 4. Moving previews and the queue
@@ -71,11 +71,12 @@ Each slider runs 0 to 100. 0 is off and 50 is today's look. The top end gets tun
 - [ ] Update the version number and the README's command list
 - [ ] Publish 0.2.0
 
-## To check early
+## Measured on the M5 (4K, 30 fps)
 
-- How quickly a slider change shows up on a 4K frame. If it's slow, update when the slider is released.
-- How long opening a long 4K video takes, including timeline thumbnails.
-- Memory use on an 8 GB Mac. We can only measure usage here, not test one.
+- Opening a 31-second clip: about 1.5 seconds.
+- First preview of a frame: about 2 seconds. After a slider change: about 0.4 seconds.
+- Previews differ from the finished video by about 1 color step (Lab), and by about 2 where the light changes suddenly, because motion smoothing isn't included.
+- Still to measure: opening long 4K videos, and memory use.
 
 ## Not in 0.2.0
 

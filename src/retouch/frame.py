@@ -37,6 +37,7 @@ class View:
     points: np.ndarray | None
     calm: float | None  # redness of the calmer skin in view
     glance: np.ndarray  # tiny copy of the whole frame, for noticing cuts
+    hints: tuple | None = None  # what the models said, kept so settings can change quickly
 
 
 class SkinReference:
@@ -47,6 +48,8 @@ class SkinReference:
     two seconds is used, so a pale hand passing by doesn't count as the new normal.
     """
 
+    CUT = 0.15  # how different two frames in a row must be to count as a new scene
+
     def __init__(self, fps):
         self._recent = deque(maxlen=max(1, round(fps * 2)))
         self._glance = None
@@ -56,7 +59,7 @@ class SkinReference:
         if seen.calm is None:
             return 0.0
         facing = seen.points is not None
-        cut = self._glance is not None and np.abs(seen.glance - self._glance).mean() > 0.15
+        cut = self._glance is not None and np.abs(seen.glance - self._glance).mean() > self.CUT
         self._glance = seen.glance
         if cut and facing:
             self._recent.clear()
@@ -89,12 +92,15 @@ class FrameRetoucher:
             to_crop = crop.warp()
             points = points @ to_crop[:, :2].T + to_crop[:, 2]
         skin, face, features = self.finder.skin_masks((image * 255).astype(np.uint8), points)
-        glance = cv2.resize(small, (32, 32), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
-        return View(crop, image, skin, face, features, points, calm_level(image, skin), glance)
+        return View(crop, image, skin, face, features, points, calm_level(image, skin),
+                    _glance(small))
+
+    def glance(self, frame):
+        return _glance(self._preview8(cv2.resize(frame, (128, 128), interpolation=cv2.INTER_AREA)))
 
     def correct(self, seen, shift=0.0):
         """Work out the corrections for a View."""
-        gain = self._gain(seen.image, seen.skin, seen.face, shift)
+        gain = self._gain(seen, shift)
         if seen.points is None or not self.settings.teeth:
             features = None if seen.points is None else seen.features
             return Analysis(seen.crop, seen.image, gain, seen.skin,
@@ -122,7 +128,11 @@ class FrameRetoucher:
     def _preview8(self, image):
         return (to_preview(to_linear(image, self.hlg), self.exposure) * 255).astype(np.uint8)
 
-    def _gain(self, image, skin, face, shift):
+    def hints(self, image):
+        return self.abpn.blend(image), self.abpn.blemishes(image)
+
+    def _gain(self, seen, shift):
+        image, skin, face = seen.image, seen.skin, seen.face
         if self.look == "simple":
             return correct(image, skin, face, redness=0.65, shift=shift)
         if self.look == "abpn":
@@ -130,12 +140,20 @@ class FrameRetoucher:
         settings = self.settings
         if not settings.skin:
             return np.zeros_like(image)
-        base = self.abpn.gain(image, np.ones_like(skin), settings.strength("evening"))
-        return correct(image, skin, face, self.abpn.blemishes(image), base,
+        blend, blemish = seen.hints or self.hints(image)
+        base = self.abpn.gain(image, np.ones_like(skin), settings.strength("evening"), blend)
+        return correct(image, skin, face, blemish, base,
                        settings.strength("redness"), settings.strength("blemishes"), shift)
 
     def apply(self, frame, crop, gain):
         """Apply a gain map to the full-resolution frame."""
+        (x0, y0, x1, y1), changed = self.apply_crop(frame, crop, gain)
+        out = frame.copy()
+        out[y0:y1, x0:x1] = changed
+        return out
+
+    def apply_crop(self, frame, crop, gain):
+        """Just the part of the frame around the face: its box, and the corrected pixels."""
         height, width = frame.shape[:2]
         x0, y0 = max(crop.x, 0), max(crop.y, 0)
         x1, y1 = min(crop.x + crop.size, width), min(crop.y + crop.size, height)
@@ -145,7 +163,9 @@ class FrameRetoucher:
                               flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
         region = frame[y0:y1, x0:x1]
         changed = from_linear(to_linear(region, self.hlg) * cv2.exp(full), self.hlg)
-        out = frame.copy()
         touched = np.abs(full).max(axis=2, keepdims=True) > 1e-3
-        out[y0:y1, x0:x1] = np.where(touched, changed, region)
-        return out
+        return (x0, y0, x1, y1), np.where(touched, changed, region)
+
+
+def _glance(small8):
+    return cv2.resize(small8, (32, 32), interpolation=cv2.INTER_AREA).astype(np.float32) / 255

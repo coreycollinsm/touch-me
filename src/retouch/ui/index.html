@@ -9,8 +9,7 @@
 <body>
 <header>
   <h1>touch-me</h1>
-  <span class="demo">Design demo: nothing is really processed</span>
-  <div class="run" id="run"></div>
+  <div class="run"><span class="note" id="goNote">Retouching the queue comes in the next step</span><button class="primary" id="go" disabled>Retouch</button></div>
 </header>
 
 <main id="app">
@@ -43,6 +42,7 @@
         <span class="tag" id="tagNew">Retouched</span>
         <div class="wipe" id="wipe" role="slider" tabindex="0" aria-label="Divider position" aria-valuemin="0" aria-valuemax="100"></div>
         <div class="over" id="over"></div>
+        <span class="tag busy" id="busy" hidden>Updating</span>
       </div>
       <div class="empty" id="empty">
         <h2>Add a video to get started</h2>
@@ -52,11 +52,11 @@
     </div>
     <div class="transport">
       <button id="back" aria-label="Previous frame" title="Previous frame (←)">‹</button>
-      <button id="play" title="Play or pause (space)">Play</button>
+      <button id="play" hidden>Play</button>
       <button id="fwd" aria-label="Next frame" title="Next frame (→)">›</button>
       <output id="time"></output>
       <span class="gap"></span>
-      <button id="pvClip">Preview 2 seconds</button>
+      <button id="pvClip" hidden>Preview 2 seconds</button>
       <button id="pvFrame">Preview this frame</button>
     </div>
     <div class="timeline" id="timeline" role="slider" tabindex="0" aria-label="Timeline" aria-valuemin="0">
@@ -82,7 +82,6 @@
       <div id="sliders"></div>
       <button class="text" id="reset">Reset to profile</button>
     </fieldset>
-    <p class="note" id="lockNote" hidden>Settings are locked while the queue runs.</p>
   </aside>
 </main>
 
@@ -98,7 +97,6 @@
 </dialog>
 <div id="toast" role="status"></div>
 
-<script src="fake.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

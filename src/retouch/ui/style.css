@@ -26,7 +26,6 @@ button.text:hover:not(:disabled) { background: none; color: var(--text); }
 .gap { flex: 1; }
 
 header { display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
-.demo { color: var(--warn); font-size: 12px; }
 .run { margin-left: auto; display: flex; align-items: center; gap: 12px; font-variant-numeric: tabular-nums; }
 .run progress { width: 150px; }
 progress { appearance: none; height: 4px; border: 0; border-radius: 2px; overflow: hidden; background: #444; }
@@ -70,6 +69,7 @@ aside { background: var(--panel); min-height: 0; overflow-y: auto; }
 .stage.zoomed canvas { cursor: grab; }
 .tag { position: absolute; top: 8px; right: 8px; background: rgb(0 0 0 / .65); padding: 2px 8px; border-radius: 4px; font-size: 12px; pointer-events: none; }
 #paneA .tag, .tag.left { left: 8px; right: auto; }
+.tag.busy { top: auto; bottom: 8px; }
 .stage:not(.wipe-view) .tag.left, .stage:not(.wipe-view) .wipe { display: none; }
 .stage.wipe-view #paneA { display: none; }
 .wipe { position: absolute; top: 0; bottom: 0; width: 24px; margin-left: -12px; cursor: ew-resize; }
@@ -121,4 +121,4 @@ dialog .check { margin: 4px 0 18px; } .err { color: var(--warn); font-size: 12px
 #toast { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); background: #ededed; color: #161616; border-radius: 8px; padding: 9px 14px; display: flex; gap: 14px; visibility: hidden; }
 #toast.on { visibility: visible; }
 #toast button { background: none; color: inherit; padding: 0; min-height: 0; font-weight: 650; text-decoration: underline; }
-@media (max-width: 1050px) { main { grid-template-columns: 190px minmax(0, 1fr) 224px; } .demo, .transport output span { display: none; } }
+@media (max-width: 1050px) { main { grid-template-columns: 190px minmax(0, 1fr) 224px; } .transport output span { display: none; } }

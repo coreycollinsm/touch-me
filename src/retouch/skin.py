@@ -109,9 +109,13 @@ class Abpn:
         p = 1 / (1 + np.exp(-self._run(self._blemish, preview, 768)[0]))
         return cv2.resize(p, (WORK, WORK), interpolation=cv2.INTER_LINEAR)
 
-    def gain(self, preview, mask, strength=1.0):
+    def blend(self, preview):
+        """The model's suggested color map. 0.5 means no change."""
         blend = self._run(self._retouch, preview, 512).transpose(1, 2, 0)
-        blend = cv2.resize(blend, (WORK, WORK), interpolation=cv2.INTER_LINEAR)
+        return cv2.resize(blend, (WORK, WORK), interpolation=cv2.INTER_LINEAR)
+
+    def gain(self, preview, mask, strength=1.0, blend=None):
+        blend = self.blend(preview) if blend is None else blend
         blend = (blend - 0.5) * strength + 0.5
         after = (1 - 2 * blend) * preview**2 + 2 * blend * preview
         return gain_between(preview, after, mask)

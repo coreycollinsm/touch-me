@@ -9,11 +9,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from .problem import Problem
 from .settings import Profiles
-
-
-class Problem(Exception):
-    """Something the user can act on."""
 
 
 def output_path(source: Path, folder: Path | None = None) -> Path:
@@ -92,21 +89,12 @@ class quiet:
 
 def retouch_one(source: Path, folder: Path | None, settings):
     from .process import retouch_video
-    from .video import probe
+    from .video import open_video
 
-    if not source.exists():
-        raise Problem("There is no file here. Check the path, or drag the video into the window.")
-    if not source.is_file():
-        raise Problem("That is a folder, not a video.")
+    info = open_video(source)
     folder = folder or source.parent
     if not os.access(folder, os.W_OK):
         raise Problem(f"Can't save into {folder}. Choose another place with --output.")
-    try:
-        info = probe(source)
-    except (subprocess.CalledProcessError, ValueError, KeyError):
-        raise Problem("This doesn't look like a video that can be read.") from None
-    if info.transfer == "smpte2084":
-        raise Problem("This kind of HDR (HDR10/PQ) isn't supported yet. iPhone HDR is.")
     needed = info.mbps * 1.3 / 8 * info.duration * 3 / 1000 + 0.5
     free = shutil.disk_usage(folder).free / 1e9
     if free < needed:
@@ -128,7 +116,8 @@ def main():
         prog="touchme",
         description="Natural-looking face retouching for video. Your original is never changed.")
     parser.add_argument("--version", action="version", version="touchme 0.1.1")
-    parser.add_argument("videos", nargs="+", type=Path, metavar="VIDEO")
+    parser.add_argument("videos", nargs="*", type=Path, metavar="VIDEO",
+                        help="leave this out to open the interface in your browser")
     parser.add_argument("-o", "--output", type=Path, metavar="FOLDER",
                         help="save somewhere other than next to the original")
     parser.add_argument("--no-teeth", action="store_true", help="leave teeth as they are")
@@ -139,6 +128,18 @@ def main():
     for tool in ("ffmpeg", "ffprobe"):
         if not shutil.which(tool):
             sys.exit("FFmpeg is missing. Run: brew install ffmpeg")
+    if not args.videos:
+        if args.output or args.no_teeth or args.profile:
+            parser.error("these options need a video")
+        from .server import serve
+        log = quiet()
+        try:
+            with log:
+                serve()
+        except KeyboardInterrupt:
+            leave(0)
+        except Exception as error:
+            sys.exit(f"Something went wrong: {error}\n{log.tail()}")
     if args.output and not args.output.is_dir():
         sys.exit(f"There is no folder at {args.output}")
     try:
