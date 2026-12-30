@@ -8,6 +8,7 @@ import numpy as np
 
 from .color import from_linear, to_linear, to_preview
 from .face import WORK, Crop, FaceFinder
+from .settings import Settings
 from .skin import Abpn, calm_level, correct
 from .teeth import clean_teeth
 
@@ -65,10 +66,10 @@ class SkinReference:
 
 
 class FrameRetoucher:
-    def __init__(self, hlg, look="combined", teeth=True):
+    def __init__(self, hlg, look="combined", settings=Settings()):
         self.hlg = hlg
         self.look = look
-        self.teeth = teeth
+        self.settings = settings
         self.exposure = EXPOSURE if hlg else 1.0
         self.finder = FaceFinder()
         self.abpn = None if look == "simple" else Abpn()
@@ -94,12 +95,15 @@ class FrameRetoucher:
     def correct(self, seen, shift=0.0):
         """Work out the corrections for a View."""
         gain = self._gain(seen.image, seen.skin, seen.face, shift)
-        if seen.points is None or not self.teeth:
+        if seen.points is None or not self.settings.teeth:
             features = None if seen.points is None else seen.features
             return Analysis(seen.crop, seen.image, gain, seen.skin,
                             np.zeros_like(seen.image), np.zeros_like(seen.skin), features)
         return Analysis(seen.crop, seen.image, gain, seen.skin,
-                        *clean_teeth(seen.image, seen.points), seen.features)
+                        *clean_teeth(seen.image, seen.points,
+                                     self.settings.strength("whitening"),
+                                     self.settings.strength("stains")),
+                        seen.features)
 
     def analyze(self, frame, reference=None):
         """Both steps at once. Returns an Analysis, or None when no facial skin is visible."""
@@ -123,8 +127,12 @@ class FrameRetoucher:
             return correct(image, skin, face, redness=0.65, shift=shift)
         if self.look == "abpn":
             return self.abpn.gain(image, skin)
-        base = self.abpn.gain(image, np.ones_like(skin), strength=0.6)
-        return correct(image, skin, face, self.abpn.blemishes(image), base, shift=shift)
+        settings = self.settings
+        if not settings.skin:
+            return np.zeros_like(image)
+        base = self.abpn.gain(image, np.ones_like(skin), settings.strength("evening"))
+        return correct(image, skin, face, self.abpn.blemishes(image), base,
+                       settings.strength("redness"), settings.strength("blemishes"), shift)
 
     def apply(self, frame, crop, gain):
         """Apply a gain map to the full-resolution frame."""

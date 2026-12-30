@@ -9,6 +9,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from .settings import Profiles
+
 
 class Problem(Exception):
     """Something the user can act on."""
@@ -88,7 +90,7 @@ class quiet:
         return "".join(self.log.readlines()[-15:])
 
 
-def retouch_one(source: Path, folder: Path | None, teeth: bool):
+def retouch_one(source: Path, folder: Path | None, settings):
     from .process import retouch_video
     from .video import probe
 
@@ -113,7 +115,7 @@ def retouch_one(source: Path, folder: Path | None, teeth: bool):
     output = output_path(source, folder)
     progress = Progress(info.frames)
     try:
-        _, touched = retouch_video(info, output, progress, teeth=teeth)
+        _, touched = retouch_video(info, output, progress, settings)
     finally:
         progress.finish()
     if not touched:
@@ -130,6 +132,8 @@ def main():
     parser.add_argument("-o", "--output", type=Path, metavar="FOLDER",
                         help="save somewhere other than next to the original")
     parser.add_argument("--no-teeth", action="store_true", help="leave teeth as they are")
+    parser.add_argument("--profile", metavar="NAME",
+                        help="use saved settings (without this, your default profile)")
     args = parser.parse_args()
 
     for tool in ("ffmpeg", "ffprobe"):
@@ -137,6 +141,18 @@ def main():
             sys.exit("FFmpeg is missing. Run: brew install ffmpeg")
     if args.output and not args.output.is_dir():
         sys.exit(f"There is no folder at {args.output}")
+    try:
+        profiles = Profiles()
+        settings = profiles.get(args.profile)
+    except ValueError as error:
+        sys.exit(str(error))
+    except KeyError:
+        sys.exit(f"There is no profile called {args.profile}. "
+                 f"You have: {', '.join(profiles.names())}")
+    if args.no_teeth:
+        settings = settings.without_teeth()
+    if not (settings.skin or settings.teeth):
+        sys.exit("Everything is turned off in these settings, so there is nothing to do.")
     if shutil.which("caffeinate"):  # keep the Mac awake until we finish
         subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
 
@@ -146,7 +162,7 @@ def main():
         log = quiet()
         try:
             with log:
-                retouch_one(source, args.output, teeth=not args.no_teeth)
+                retouch_one(source, args.output, settings)
         except KeyboardInterrupt:
             print("  Stopped. Nothing was saved for this video.")
             leave(130)

@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .frame import FrameRetoucher, SkinReference
+from .settings import Settings
 from .track import Tracker
 from .video import VideoInfo, VideoWriter, finish, read_frames
 
@@ -14,13 +15,13 @@ WORKERS = 3  # frames analyzed at once; each frame in progress holds about 50 MB
 
 
 def retouch_video(info: VideoInfo, output: Path, progress=lambda done, touched: None,
-                  teeth: bool = True):
+                  settings: Settings = Settings()):
     """Saves to `output` only once everything succeeded and a face was found."""
     local = threading.local()
 
     def retoucher():
         if not hasattr(local, "retoucher"):
-            local.retoucher = FrameRetoucher(info.is_hlg, teeth=teeth)
+            local.retoucher = FrameRetoucher(info.is_hlg, settings=settings)
         return local.retoucher
 
     def look_at(frame):
