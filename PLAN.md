@@ -1,0 +1,134 @@
+# Video face retouching: plan
+
+**Status:** In progress. See the progress log at the end.
+
+## Goal
+
+One command that takes a video and saves a cleaned-up copy:
+
+```
+uv run retouch video.mov      # writes video_retouched.mov
+```
+
+The look is "good skin day," not "beauty filter": calm redness and fade blemishes, but keep pores, stubble, moles, freckles and face shape.
+
+## Ground rules
+
+- Everything runs locally. Open source tools only, no account signups.
+- The original video is never modified.
+- No GUI and no required settings.
+- Pixels outside the retouched skin are not deliberately changed (re-saving the video still compresses it slightly).
+- Videos, extracted frames and model files stay out of git.
+
+## Starting point
+
+- **Mac:** M5, 16 GB memory. FFmpeg and uv are not installed. System Python is 3.15, so the project will use 3.12.
+- **Sample:** `IMG_0093.MOV`, 9.15 seconds, 2160x3840 portrait, about 60 fps (about 550 frames), HEVC, HDR (BT.2020 HLG), stereo audio plus a spatial audio track.
+- **Hard parts of the sample:** glasses, stubble, turned head, HDR color.
+- **Typical future input:** 4K at 30 fps.
+
+## Stack
+
+| Job | Tool |
+|---|---|
+| Project setup | uv, Python 3.12 |
+| Video in and out | FFmpeg |
+| Face location | MediaPipe |
+| Skin movement, masks, blending | OpenCV, NumPy |
+| Running AI models | ONNX Runtime |
+| Retouching model | ABPN, only if it passes the Phase 1 checks |
+
+## How we work through it
+
+Each phase ends at a **safe stop**: the work runs, is committed to git, and the progress log below is updated. If interrupted mid-phase, resume from the last safe stop.
+
+**Pause for the user's review at the end of every phase that produces samples to look at (Phases 1, 2, 3 and 4).** Phase 0 has nothing to review, so it runs straight into Phase 1.
+
+Also pause if something needs an account, a payment, or a change to the ground rules.
+
+---
+
+## Phase 0: Setup
+
+- [x] Create the git repository, with `.gitignore` covering videos, frames, models and outputs
+- [x] Install uv and FFmpeg (through Homebrew)
+- [x] Create the Python project and confirm every library loads
+- [x] Read the sample's exact frame timing, color and audio details
+
+**Done when:** a script can read the sample and print its details.
+**Safe stop 0:** a working, empty project.
+
+## Phase 1: One good-looking frame
+
+- [ ] Extract several full-quality frames, covering different head angles
+- [ ] Settle how HDR is handled: a normal-color copy for analysis, with corrections applied to the original HDR frame
+- [ ] Build the skin mask, excluding glasses, eyes, brows, lips, nostrils and hair, and protecting stubble
+- [ ] Build the simple version: even out redness, fade small spots, keep fine texture
+- [ ] Check ABPN: license, download without a login, runs on this Mac
+- [ ] If it passes, run it on the same frames
+- [ ] Save side-by-side comparisons and choose the default look
+
+**Done when:** the result looks natural at full size on every test frame, with glasses and stubble untouched.
+**If ABPN fails a check:** continue with the simple version. The rest of the plan does not depend on ABPN.
+**Safe stop 1 (best place to review the look):** before/after images and a script that retouches a still.
+
+## Phase 2: One steady second
+
+- [ ] Track the face through a one-second section with head movement
+- [ ] Follow actual skin movement between frames so fixes stay attached
+- [ ] Remember blemishes over time so they do not blink in and out
+- [ ] Smooth the mask and strength over time
+- [ ] Re-anchor when tracking drifts, and reset at scene cuts
+- [ ] Measure flicker against the original, and time each stage
+
+**Done when:** no visible flicker, sliding or mask edges at normal speed or slowed down, and there is a measured frames-per-second figure.
+**Safe stop 2 (best place to review motion):** a one-second before/after clip and a real time estimate for longer videos.
+
+## Phase 3: The full sample
+
+- [ ] Process frames as a stream, so memory use stays flat and frames are not all saved to disk
+- [ ] Save as 10-bit HEVC, keeping HDR color, orientation, resolution and frame timing
+- [ ] Copy the main audio across unchanged; keep spatial audio if FFmpeg supports it, otherwise note the loss
+- [ ] Leave frames untouched when no face is found
+- [ ] Check the output: frame count, duration, color tags, audio sync, memory use
+
+**Done when:** the full 9-second clip plays correctly in QuickTime and matches the original apart from the skin.
+**Safe stop 3:** a finished retouched version of the sample.
+
+## Phase 4: The simple command
+
+- [ ] Wrap it all in `retouch video.mov`, with progress and time remaining
+- [ ] Never overwrite an existing file, and clean up after a cancelled run
+- [ ] Clear messages for a missing file, no face or low disk space
+- [ ] Test 30 fps, standard (non-HDR) color and landscape, using converted copies of the sample
+- [ ] Add a few automated tests and a short README
+
+**Done when:** a fresh setup following the README produces a retouched video.
+**Safe stop 4:** version 1 complete.
+
+## Later, only if needed
+
+- Speed improvements, guided by the Phase 2 timings
+- A single optional strength setting
+- More than one face
+- Generative fill for blemishes the simple approach cannot handle
+
+## Main risks
+
+| Risk | Response |
+|---|---|
+| Fixes flicker or slide | Phase 2 tackles this before any full-length work |
+| Skin looks plastic | Keep fine texture, lower the strength, judge at full size |
+| HDR colors shift | Settle it in Phase 1, check again in Phase 3 |
+| ABPN license or download is unsuitable | Use the simple version |
+| Too slow for long videos | Measure in Phase 2, then process only the face area and tune |
+
+## Progress log
+
+| Safe stop | Status | Notes |
+|---|---|---|
+| 0. Setup | Done | Python 3.12, FFmpeg 9.1. Sample is 549 frames, 10-bit HLG with Dolby Vision 8.4 metadata |
+| 1. One frame | Not started | |
+| 2. One second | Not started | |
+| 3. Full sample | Not started | |
+| 4. Command | Not started | |

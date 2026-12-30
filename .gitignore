@@ -1,0 +1,33 @@
+# Media (private footage and outputs)
+*.mov
+*.MOV
+*.mp4
+*.MP4
+*.m4v
+*.mkv
+*.png
+*.jpg
+*.jpeg
+*.tif
+*.tiff
+*.npy
+/work/
+/output/
+
+# Models
+/models/
+*.onnx
+*.task
+*.tflite
+*.pt
+*.pth
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+dist/
+*.egg-info/
+
+.DS_Store
