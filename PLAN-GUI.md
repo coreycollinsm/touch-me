@@ -1,6 +1,6 @@
 # touch-me 0.2.0: interface plan
 
-**Status:** Step 1, design approved; step 2 is done; step 4 is built and waiting for a real batch. Work happens on the `gui` branch; `main` stays as released.
+**Status:** Released as 0.2.0. Not yet tried on videos longer than 5 minutes.
 
 ## Goal
 
@@ -72,7 +72,7 @@ Each slider runs 0 to 100. 0 is off and 50 is the look of 0.1.1. The top end was
 - [x] README: how to use the interface step by step, with screenshots of adding videos, previewing, adjusting settings and running the queue. Screenshots use an illustrated or licensed face, never the user's footage
 - [x] Let the README screenshots past `.gitignore`, which blocks all images
 - [x] Update the version number and the README's command list
-- [ ] Publish 0.2.0
+- [x] Publish 0.2.0
 
 ## Measured on the M5 (4K, 30 fps)
 

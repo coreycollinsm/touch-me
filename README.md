@@ -17,7 +17,7 @@ Type `touchme` to open the interface, or `touchme video.mov` to retouch a video 
 
 You also need [Homebrew](https://brew.sh), and an internet connection for the install. After that it works offline.
 
-It has only been tested on an M5 with 16 GB of memory, where a 9-second 4K clip used about 3.5 GB of memory at its peak. The minimums are based on that and on what the libraries support. Older Macs should work, but more slowly. Intel Macs and Windows aren't supported.
+It has only been tested on an M5 with 16 GB of memory, where previewing and retouching a 4K clip in the interface used about 4.2 GB of memory at its peak, not counting the browser. The minimums are based on that and on what the libraries support. Older Macs should work, but more slowly. Intel Macs and Windows aren't supported.
 
 ## Install
 
