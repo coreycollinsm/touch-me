@@ -1,6 +1,6 @@
 # touch-me 0.2.0: interface plan
 
-**Status:** Step 1, design approved; step 2 is built except for tuning the slider maximums on real footage. Work happens on the `gui` branch; `main` stays as released.
+**Status:** Step 1, design approved; step 2 is done; step 3 is in progress. Work happens on the `gui` branch; `main` stays as released.
 
 ## Goal
 
@@ -45,7 +45,7 @@ Each slider runs 0 to 100. 0 is off and 50 is today's look. The top end gets tun
 ### 2. Engine settings
 - [x] One settings object passed through the engine in place of the fixed values
 - [x] Check that Natural gives exactly the same result as 0.1.1 (identical frames on an illustrated face)
-- [ ] Tune the top end of each slider on real footage (provisional values are in `settings.py`)
+- [x] Tune the top end of each slider on real footage
 - [x] Profiles saved in `~/Library/Application Support/touch-me`
 - [x] `touchme video.mov --profile NAME`; without it, the default profile is used
 

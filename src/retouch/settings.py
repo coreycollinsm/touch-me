@@ -9,12 +9,12 @@ from pathlib import Path
 PROFILES = Path.home() / "Library" / "Application Support" / "touch-me" / "profiles.json"
 
 # Engine strength at 50 (the built-in look) and at 100. 0 is always off.
-# The top ends are provisional until they are tuned on real footage.
+# The top ends were chosen on real footage: past these, skin turns flat and teeth turn blue.
 RANGES = {
-    "redness": (0.55, 0.95),
+    "redness": (0.55, 0.85),
     "blemishes": (0.8, 1.0),
     "evening": (0.6, 1.0),
-    "whitening": (0.42, 0.75),
+    "whitening": (0.42, 0.62),
     "stains": (0.7, 1.0),
 }
 

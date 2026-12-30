@@ -7,6 +7,8 @@ import onnxruntime as ort
 from .color import srgb_decode, srgb_encode
 from .face import MODELS, WORK
 
+LIMIT = 2.2  # largest log gain; only small, strong red spots come near it
+
 
 def blur(x, sigma):
     return cv2.GaussianBlur(x, (0, 0), sigma)
@@ -23,7 +25,7 @@ def gain_between(before, after, mask):
     lin0, lin1 = srgb_decode(before), srgb_decode(np.clip(after, 0, 1))
     # The small offset keeps near-black pixels (stubble, creases) from swinging.
     log = np.log((lin1 + 0.01) / (lin0 + 0.01)) * mask[..., None]
-    return np.clip(blur(log.astype(np.float32), 1.0), -1.3, 1.3)
+    return np.clip(blur(log.astype(np.float32), 1.0), -LIMIT, LIMIT)
 
 
 def _protected(lab, local):
