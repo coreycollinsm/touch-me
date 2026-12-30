@@ -56,6 +56,7 @@ Each slider runs 0 to 100. 0 is off and 50 is the look of 0.1.1. The top end was
 - [x] Timeline and exact-frame stills made by Python, so both sides have matching color, including HDR
 - [x] Single-frame preview that reads nearby frames first, so it matches the finished video
 - [x] Reuse the face analysis when a slider moves
+- [x] Show HDR the way macOS does. The first version used the brightened analysis picture and looked washed out
 - [ ] **Pause: user tries it on real footage**
 
 ### 4. Moving previews and the queue

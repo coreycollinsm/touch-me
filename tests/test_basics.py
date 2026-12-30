@@ -3,7 +3,7 @@ import struct
 import numpy as np
 
 from retouch.cli import clock, output_path
-from retouch.color import from_linear, to_linear
+from retouch.color import from_linear, to_linear, to_screen
 from retouch.face import Crop
 from retouch.frame import SkinReference, View
 from retouch.spatial import repair
@@ -29,6 +29,16 @@ def test_color_round_trip():
     for hlg in (True, False):
         back = from_linear(to_linear(grey, hlg), hlg)
         assert np.abs(back.astype(int) - grey).max() < 80  # about one step of 10-bit video
+
+
+def test_screen_view_is_smooth_and_keeps_grey_grey():
+    ramp = np.repeat(np.arange(0, 65536, 16, dtype=np.uint16)[None, :, None], 3, axis=2)
+    for hlg in (True, False):
+        shown = to_screen(ramp, hlg)[0]
+        assert shown.min() >= 0 and shown.max() <= 1 and shown[-1].min() > 0.98
+        assert np.ptp(shown, axis=1).max() < 0.01
+        steps = np.diff(shown[:, 1])
+        assert steps.min() > -1e-4 and steps[4:].max() < 0.01
 
 
 def test_align_maps_between_crops():

@@ -72,3 +72,27 @@ def to_preview(linear, exposure=1.0):
     knee = 0.6
     rolled = 1 - (1 - knee) * cv2.exp((knee - x) / (1 - knee))
     return srgb_encode(np.where(x > knee, rolled, x))
+
+
+# How bright a normal screen should show HDR light: (light, shown), 1.0 = diffuse white.
+# Fitted to what macOS itself does, so stills look like the video does in QuickTime.
+_SHOWN = np.array([
+    (0, 0), (0.0015, 0.0012), (0.0048, 0.0073), (0.0086, 0.0111), (0.018, 0.019),
+    (0.0306, 0.0276), (0.0473, 0.0373), (0.0695, 0.049), (0.099, 0.0627), (0.1383, 0.0793),
+    (0.1906, 0.0996), (0.2601, 0.1244), (0.3526, 0.1541), (0.4757, 0.1905), (0.6394, 0.2352),
+    (0.8572, 0.2898), (1.1468, 0.3577), (1.5322, 0.4427), (2.0447, 0.5431), (2.7266, 0.665),
+    (3.6336, 0.8169), (4.926, 0.98)])
+_SHOWN_AT = np.linspace(0, 1, 4096) ** 2 * _SHOWN[-1, 0]  # squared, for precision in the darks
+_SHOWN_RATIO = (np.interp(_SHOWN_AT, *_SHOWN.T) / np.maximum(_SHOWN_AT, 1e-9)).astype(np.float32)
+_SHOWN_RATIO[0] = _SHOWN_RATIO[1]
+_LUMA_709 = np.array([[0.2126, 0.7152, 0.0722]], np.float32)
+
+
+def to_screen(rgb16, hlg):
+    """How a frame looks on a normal screen, 0-1. For people; the models get to_preview."""
+    if not hlg:
+        return rgb16.astype(np.float32) / 65535
+    linear = np.maximum(to_linear(rgb16, True), 0)
+    light = cv2.sqrt(cv2.transform(linear, _LUMA_709) / np.float32(_SHOWN[-1, 0]))
+    ratio = _SHOWN_RATIO[np.minimum(light * 4095 + 0.5, 4095).astype(np.uint16)]
+    return srgb_encode(linear * ratio[..., None])

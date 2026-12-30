@@ -9,7 +9,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .color import to_linear, to_preview
+from .color import to_screen
 from .frame import EXPOSURE, FrameRetoucher, SkinReference
 from .settings import Settings
 from .video import open_video, read_frame, read_frames, read_small, timestamps
@@ -41,8 +41,8 @@ class Recent:
 
 
 def picture(frame, hlg, quality=92) -> bytes:
-    """A normal-color JPEG, exposed the same way for every still so they can be compared."""
-    image = to_preview(to_linear(frame, hlg), EXPOSURE if hlg else 1.0)
+    """A normal-color JPEG that looks the way the video does in other Mac apps."""
+    image = to_screen(frame, hlg)
     ok, data = cv2.imencode(".jpg", (image[..., ::-1] * 255 + 0.5).astype(np.uint8),
                             [cv2.IMWRITE_JPEG_QUALITY, quality])
     if not ok:
