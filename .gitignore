@@ -40,3 +40,8 @@ dist/
 *.egg-info/
 
 .DS_Store
+
+# Local planning and AI instructions
+/epics/
+/AGENTS.md
+/CLAUDE.md
