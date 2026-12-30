@@ -18,6 +18,8 @@
 *.tif
 *.tiff
 *.npy
+# README pictures: illustrations only, never real footage
+!/docs/*.png
 /work/
 /output/
 

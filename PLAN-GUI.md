@@ -64,14 +64,14 @@ Each slider runs 0 to 100. 0 is off and 50 is the look of 0.1.1. The top end was
 - [x] Preview 2 seconds
 - [x] Retouch the queue with progress, time left and stop
 - [x] Handle no face found, missing files, unsupported HDR, a full disk and a closed browser tab
-- [ ] **Pause: user retouches a real batch**
+- [x] **Pause: user retouches a real batch**
 
 ### 5. Release 0.2.0
-- [ ] Test Safari and Chrome, and a clean install from the zip
-- [ ] Say in the release notes that the default skin look is gentler than 0.1.1
-- [ ] README: how to use the interface step by step, with screenshots of adding videos, previewing, adjusting settings and running the queue. Screenshots use an illustrated or licensed face, never the user's footage
-- [ ] Let the README screenshots past `.gitignore`, which blocks all images
-- [ ] Update the version number and the README's command list
+- [x] Test Safari and Chrome, and a clean install from the zip
+- [x] Say in the release notes that the default skin look is gentler than 0.1.1
+- [x] README: how to use the interface step by step, with screenshots of adding videos, previewing, adjusting settings and running the queue. Screenshots use an illustrated or licensed face, never the user's footage
+- [x] Let the README screenshots past `.gitignore`, which blocks all images
+- [x] Update the version number and the README's command list
 - [ ] Publish 0.2.0
 
 ## Measured on the M5 (4K, 30 fps)

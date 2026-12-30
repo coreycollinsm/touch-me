@@ -66,8 +66,8 @@ if ! grep -qxF "$line" "$profile" 2>/dev/null; then
     printf '\n%s\n' "$line" >> "$profile"
 fi
 
-say "Done! Open a new Terminal window, then try:
+say "Done! Open a new Terminal window, then type:
 
-    touchme path/to/video.mov
+    touchme
 
-Tip: type \"touchme \" and drag a video into the window."
+That opens the interface in your browser. To skip it, use: touchme path/to/video.mov"

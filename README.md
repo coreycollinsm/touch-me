@@ -2,9 +2,9 @@
 
 Natural-looking face retouching for video. It calms redness, fades blemishes and cleans up teeth, while keeping pores, stubble and face shape. Everything runs on your Mac: no account, no uploads.
 
-```
-touchme video.mov
-```
+![The touch-me interface, comparing an original frame with its retouched version](docs/3-adjust.png)
+
+Type `touchme` to open the interface, or `touchme video.mov` to retouch a video straight from Terminal.
 
 ## Requirements
 
@@ -30,7 +30,47 @@ If FFmpeg or uv (which manages the Python libraries) is missing, the installer o
 
 It then downloads about 300 MB of AI models plus the libraries it needs. Those stay in this folder, apart from uv, FFmpeg, Python and uv's download cache. It also adds one line, marked `# touchme`, to your shell profile. If you move the folder later, run `install.sh` again.
 
-## Use
+## Use the interface
+
+In Terminal, type:
+
+```
+touchme
+```
+
+It opens in your browser but runs entirely on your Mac. Keep the Terminal window open while you use it, and press Ctrl-C there to quit.
+
+### 1. Add videos
+
+Click **Add videos** and choose one or more. Results are saved next to each original, unless you pick an **Output folder**.
+
+![The empty interface with an Add videos button](docs/1-add.png)
+
+### 2. Preview
+
+Drag along the timeline to find a good frame, then click **Preview this frame**. The original is on the left and the result is on the right. **Preview 2 seconds** shows how it looks in motion.
+
+![An original frame next to its retouched preview](docs/2-preview.png)
+
+### 3. Adjust
+
+Move the sliders and the preview follows. Switch to **Divider** and zoom in for a closer look.
+
+- **Only this one** gives a video its own settings. **Use these for all videos** copies them to the rest.
+- **Save as new** keeps your settings as a profile. **Make default** starts with that profile every time.
+- **Natural** is the built-in profile. 0 turns a slider off.
+
+![One video with its own settings, in the divider view](docs/3-adjust.png)
+
+### 4. Retouch
+
+Click **Retouch** to work through the list. Settings are locked and previews pause until it finishes. You can close the browser tab, but not the Terminal window. When a video is done, play it next to the original or click **Show in Finder**.
+
+![The queue running, with one video saved](docs/4-queue.png)
+
+The people in these pictures are illustrations.
+
+## Use it from Terminal
 
 ```
 touchme video.mov
@@ -43,6 +83,7 @@ This saves `video_retouched.mov` next to the original. The original is never cha
 | Option | What it does |
 |---|---|
 | `touchme one.mov two.mov` | Retouch several videos |
+| `--profile NAME` | Use a profile saved in the interface. Without this, your default is used |
 | `--output FOLDER` | Save somewhere else |
 | `--no-teeth` | Leave teeth as they are |
 | `--help` | Show all options |
@@ -69,7 +110,7 @@ On an M5 with 16 GB of memory, one minute of 4K video at 30 fps takes roughly 6 
 
 ## Uninstall
 
-Delete this folder and the line ending in `# touchme` in `~/.zshrc` (or `~/.bash_profile`).
+Delete this folder and the line ending in `# touchme` in `~/.zshrc` (or `~/.bash_profile`). Your profiles are in `~/Library/Application Support/touch-me`.
 
 ## Author and license
 

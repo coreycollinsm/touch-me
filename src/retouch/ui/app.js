@@ -334,7 +334,8 @@ function renderOver() {
   $("busy").hidden = !(state === "" && now < busyUntil); if (now < busyUntil) dirty = true;
   $("pvFrame").hidden = saved || state === "" || playing; $("pvFrame").disabled = state !== "ask";
   $("pvClip").hidden = saved; $("pvClip").disabled = S.running || !!making || !v.n;
-  $("play").textContent = playing ? "Pause" : "Play"; $("play").disabled = !v.n || making === v;
+  if ($("play").classList.toggle("on", playing) !== ($("play").ariaLabel === "Pause")) { $("play").ariaLabel = playing ? "Pause" : "Play"; $("play").title = `${$("play").ariaLabel} (space)`; }
+  $("play").disabled = !v.n || making === v;
   $("savedAs").textContent = saved ? `Saved as ${S.saved[v.id].output}` : ""; $("reveal").hidden = !saved;
   const still = want && !saved && !playing && !making;
   const live = saved ? "This is the saved video. Move a slider to try something else." : playing && reel.two || (state === "" && !still) ? "Showing 2 seconds with these settings." : state === "" ? "Live: the preview follows the sliders." : state === "working" || state === "moving" ? "Making the preview." : "Preview a frame to see your changes live.";
