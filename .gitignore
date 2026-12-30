@@ -5,6 +5,13 @@
 *.MP4
 *.m4v
 *.mkv
+*.avi
+*.webm
+*.mts
+*.heic
+*.HEIC
+*.dng
+*.DNG
 *.png
 *.jpg
 *.jpeg

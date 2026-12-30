@@ -127,7 +127,7 @@ Added at the user's request, tested on `test_footage_002.MOV` (talking, grinning
 ## Before publishing
 
 - [ ] Decide on a license for this code (suggested: Apache 2.0)
-- [ ] Decide which email appears in the git history
+- [x] Use the GitHub relay email in the git history
 - [ ] Try the ZIP download from GitHub itself
 - [ ] Optional: host the converted models, so installing doesn't need the conversion step
 
