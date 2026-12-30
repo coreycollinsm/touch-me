@@ -6,9 +6,20 @@ Natural-looking face retouching for video. It calms redness, fades blemishes and
 touchme video.mov
 ```
 
-## Install
+## Requirements
 
-You need a Mac with Apple silicon (M1 or newer) and [Homebrew](https://brew.sh).
+| | Minimum | Recommended |
+|---|---|---|
+| Mac | Apple silicon (M1 or newer) | M5 or similar |
+| macOS | 15 (Sequoia) | Latest version |
+| Memory | 8 GB | 16 GB |
+| Free space | 5 GB, plus room for your videos | 10 GB or more |
+
+You also need [Homebrew](https://brew.sh), and an internet connection for the install. After that it works offline.
+
+It has only been tested on an M5 with 16 GB of memory, where a 9-second 4K clip used about 3.5 GB of memory at its peak. The minimums are based on that and on what the libraries support. Older Macs should work, but more slowly. Intel Macs and Windows aren't supported.
+
+## Install
 
 1. [Download touch-me.zip](https://github.com/coreycollinsm/touch-me/releases/latest/download/touch-me.zip) and unzip it, or clone this repository.
 2. Put the folder wherever you want to keep it.
