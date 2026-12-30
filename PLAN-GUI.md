@@ -1,6 +1,6 @@
 # touch-me 0.2.0: interface plan
 
-**Status:** Step 1, design approved; step 2 is done; step 3 is built and waiting for a try on real footage. Work happens on the `gui` branch; `main` stays as released.
+**Status:** Step 1, design approved; step 2 is done; step 4 is built and waiting for a real batch. Work happens on the `gui` branch; `main` stays as released.
 
 ## Goal
 
@@ -57,12 +57,13 @@ Each slider runs 0 to 100. 0 is off and 50 is the look of 0.1.1. The top end was
 - [x] Single-frame preview that reads nearby frames first, so it matches the finished video
 - [x] Reuse the face analysis when a slider moves
 - [x] Show HDR the way macOS does. The first version used the brightened analysis picture and looked washed out
-- [ ] **Pause: user tries it on real footage**
+- [x] **Pause: user tries it on real footage**
 
 ### 4. Moving previews and the queue
-- [ ] Preview 2 seconds
-- [ ] Retouch the queue with progress, time left and stop
-- [ ] Handle no face found, missing files, unsupported HDR, a full disk and a closed browser tab
+- [x] Play the original live, and the original next to the saved video once it is done
+- [x] Preview 2 seconds
+- [x] Retouch the queue with progress, time left and stop
+- [x] Handle no face found, missing files, unsupported HDR, a full disk and a closed browser tab
 - [ ] **Pause: user retouches a real batch**
 
 ### 5. Release 0.2.0
@@ -78,7 +79,13 @@ Each slider runs 0 to 100. 0 is off and 50 is the look of 0.1.1. The top end was
 - Opening a 31-second clip: about 1.5 seconds.
 - First preview of a frame: about 2 seconds. After a slider change: about 0.4 seconds.
 - Previews differ from the finished video by about 1 color step (Lab), and by about 2 where the light changes suddenly, because motion smoothing isn't included.
+- Playback starts in under a second. "Preview 2 seconds" takes about 20 seconds.
 - Still to measure: opening long 4K videos, and memory use.
+
+## Fixed along the way, for the release notes
+
+- Some trimmed videos could not be saved.
+- Small, very red spots could stay pink at high strength.
 
 ## Not in 0.2.0
 

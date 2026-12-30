@@ -1,17 +1,22 @@
 import json
 import subprocess
 import threading
+import time
 from http.client import HTTPConnection
+from unittest.mock import Mock
 from urllib.parse import urlsplit
 
 import pytest
 
 from retouch import server
+from retouch.problem import Problem
+from retouch.process import NoFace
+from retouch.queue import Queue
 
 
 @pytest.fixture
 def page(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, "Previewer", lambda: None)  # no models needed here
+    monkeypatch.setattr(server, "Previewer", Mock)  # no models needed here
     app = server.App(tmp_path / "s" / "profiles.json", ask=lambda script: app.chosen)
     app.chosen = []
     running, address = server.start(app, 0)
@@ -31,6 +36,7 @@ def page(tmp_path, monkeypatch):
     yield ask
     running.shutdown()
     running.server_close()
+    app.close()
 
 
 def test_only_our_page_gets_in(page):
@@ -73,3 +79,62 @@ def test_profiles_and_folder(page, tmp_path):
     page("/api/set_folder", {})
     assert server.App(tmp_path / "s" / "profiles.json").folder == tmp_path  # remembered
     assert json.loads(page("/api/set_folder", {"clear": True})[1])["folder"] is None
+
+
+def make_video(path, frames=10):
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                    f"testsrc=s=320x240:r=10:d={frames / 10}", str(path)], check=True)
+    return str(path)
+
+
+def test_queue_keeps_going_after_trouble(page, tmp_path):
+    names = ["good", "empty", "broken", "crash"]
+    page.app.chosen = [make_video(tmp_path / f"{n}.mov") for n in names]
+    ids = [v["id"] for v in json.loads(page("/api/add", {})[1])["added"]]
+
+    def retouch(source, folder, settings, progress):
+        progress(5, 5)
+        if source.stem == "empty":
+            raise NoFace("none")
+        if source.stem == "broken":
+            raise Problem("Not enough disk space.")
+        if source.stem == "crash":
+            raise OSError("oops")
+        return source
+
+    page.app.queue = Queue(retouch)
+    settings = dict(redness=10)
+    page("/api/run", {"videos": [{"id": i, "settings": settings} for i in ids]})
+    while page.app.queue.running:
+        time.sleep(0.01)
+    now = json.loads(page("/api/progress")[1])
+    assert [i["status"] for i in now["queue"]] == ["done", "noface", "failed", "failed"]
+    assert now["queue"][2]["message"] == "Not enough disk space."
+    assert list(now["saved"]) == ids[:1] and now["saved"][ids[0]]["v"]["redness"] == 10
+
+
+def test_stopping_the_queue(page, tmp_path):
+    page.app.chosen = [make_video(tmp_path / f"{n}.mov") for n in "ab"]
+    ids = [v["id"] for v in json.loads(page("/api/add", {})[1])["added"]]
+
+    def retouch(source, folder, settings, progress):
+        while True:
+            progress(1, 1)
+            time.sleep(0.01)
+
+    page.app.queue = Queue(retouch)
+    videos = [{"id": i, "settings": {}} for i in ids]
+    page("/api/run", {"videos": videos})
+    assert page("/api/run", {"videos": videos})[0] == 400  # already running
+    assert page("/api/remove", {"id": ids[0]})[0] == 400
+    assert page("/api/preview", {"id": ids[0], "n": 0, "settings": {}})[0] == 400
+    now = json.loads(page("/api/stop", {})[1])
+    assert [i["status"] for i in now["queue"]] == ["stopped", "stopped"] and not now["running"]
+
+
+def test_playing(page, tmp_path):
+    page.app.chosen = [make_video(tmp_path / "a.mov", 30)]
+    key = json.loads(page("/api/add", {})[1])["added"][0]["id"]
+    status, video = page(f"/api/play?id={key}&n=10")
+    assert status == 200 and video[4:8] == b"ftyp"
+    assert page(f"/api/play?id={key}&n=10&saved=1")[0] == 400  # nothing saved yet

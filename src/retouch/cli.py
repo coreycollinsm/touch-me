@@ -13,19 +13,6 @@ from .problem import Problem
 from .settings import Profiles
 
 
-def output_path(source: Path, folder: Path | None = None) -> Path:
-    """video.mov -> video_retouched.mov, or _retouched_2 and so on if that exists."""
-    suffix = source.suffix if source.suffix.lower() == ".mov" else ".mov"
-    folder = folder or source.parent
-    number = 1
-    while True:
-        extra = "" if number == 1 else f"_{number}"
-        path = folder / f"{source.stem}_retouched{extra}{suffix}"
-        if not path.exists():
-            return path
-        number += 1
-
-
 def clock(seconds: float) -> str:
     minutes, seconds = divmod(int(seconds + 0.5), 60)
     return f"{minutes}:{seconds:02d}"
@@ -88,26 +75,14 @@ class quiet:
 
 
 def retouch_one(source: Path, folder: Path | None, settings):
-    from .process import retouch_video
+    from .process import retouch_file
     from .video import open_video
 
-    info = open_video(source)
-    folder = folder or source.parent
-    if not os.access(folder, os.W_OK):
-        raise Problem(f"Can't save into {folder}. Choose another place with --output.")
-    needed = info.mbps * 1.3 / 8 * info.duration * 3 / 1000 + 0.5
-    free = shutil.disk_usage(folder).free / 1e9
-    if free < needed:
-        raise Problem(f"Not enough disk space: about {needed:.1f} GB needed, {free:.1f} GB free.")
-
-    output = output_path(source, folder)
-    progress = Progress(info.frames)
+    progress = Progress(open_video(source).frames)
     try:
-        _, touched = retouch_video(info, output, progress, settings)
+        output = retouch_file(source, folder, settings, progress)
     finally:
         progress.finish()
-    if not touched:
-        raise Problem("No face was found, so no new video was saved.")
     print(f"  Saved {output}  ({clock(time.monotonic() - progress.start)})")
 
 
@@ -137,6 +112,7 @@ def main():
             with log:
                 serve()
         except KeyboardInterrupt:
+            print("\nClosed.")
             leave(0)
         except Exception as error:
             sys.exit(f"Something went wrong: {error}\n{log.tail()}")
@@ -152,8 +128,6 @@ def main():
                  f"You have: {', '.join(profiles.names())}")
     if args.no_teeth:
         settings = settings.without_teeth()
-    if not (settings.skin or settings.teeth):
-        sys.exit("Everything is turned off in these settings, so there is nothing to do.")
     if shutil.which("caffeinate"):  # keep the Mac awake until we finish
         subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
 

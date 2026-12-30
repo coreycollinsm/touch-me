@@ -82,6 +82,10 @@ class Clip:
                 frames.close()
         return read_frame(self.info, self.seek(number))
 
+    def moment(self, number: int) -> float:
+        """Where to start so that this frame comes first, or 0 for the start of the video."""
+        return self.seek(number) if number else 0
+
     def strip(self):
         """Small stills through the video, side by side: (JPEG, how many)."""
         step = self.info.duration / THUMBS
@@ -97,7 +101,7 @@ class Previewer:
         # The models stay on one thread, and one preview at a time is fastest anyway.
         self._engine = ThreadPoolExecutor(1)
         self._frames, self._stills, self._looks = Recent(3), Recent(40), Recent(5)
-        self._retoucher = None
+        self._retoucher = self._cut_from = None
         self._engine.submit(self._load)  # get the slow part over with early
 
     def _load(self):
@@ -105,6 +109,16 @@ class Previewer:
             self._retoucher = FrameRetoucher(True)
             self._retoucher.hints(np.zeros((1024, 1024, 3), np.float32))
         return self._retoucher
+
+    def _use(self, clip):
+        retoucher = self._load()
+        retoucher.hlg = clip.info.is_hlg
+        retoucher.exposure = EXPOSURE if clip.info.is_hlg else 1.0
+        return retoucher
+
+    def forget(self):
+        """Free the memory held for quick previews."""
+        self._frames, self._looks = Recent(3), Recent(5)
 
     def frame(self, clip: Clip, number: int) -> np.ndarray:
         return self._frames.get((clip.key, number), lambda: clip.read(number))
@@ -118,9 +132,7 @@ class Previewer:
         return self._engine.submit(self._retouch, clip, number, settings).result()
 
     def _retouch(self, clip, number, settings):
-        retoucher = self._load()
-        retoucher.hlg = clip.info.is_hlg
-        retoucher.exposure = EXPOSURE if clip.info.is_hlg else 1.0
+        retoucher = self._use(clip)
         look = self._looks.get((clip.key, number), lambda: self._look(clip, number))
         if look is None:
             return None
@@ -136,26 +148,37 @@ class Previewer:
         seen = self._retoucher.look_at(frame)
         if seen is None:
             return None
-        # The finished video judges normal skin tone from the last two seconds, so do the same.
+        reference = self._skin_before(clip, number)
+        if self._cut_from is not None and np.abs(seen.glance - self._cut_from).mean() > reference.CUT:
+            reference = SkinReference(4)
+        reference._glance = None
+        shift = reference.shift(seen)
+        seen.hints = self._retoucher.hints(seen.image)
+        return frame, seen, shift
+
+    def skin_before(self, clip, number, fps):
+        """What the finished video would know about the person's skin by this frame."""
+        return self._engine.submit(self._skin_before, clip, number, fps).result()
+
+    def _skin_before(self, clip, number, fps=4):
+        """The finished video judges normal skin tone from the last two seconds, so do the same."""
+        self._use(clip)
         # Looking for the face in a few of those frames is enough, but every one is compared
         # with the next, because a scene cut starts the judging over.
-        reference, now = SkinReference(4), clip.seek(number)
+        reference, now = SkinReference(fps), clip.seek(number)
         start, before = max(0.0, now - 2), None
         every = max(1, round(float(clip.info.fps) / 4))
         if now > start:
             for i, earlier in enumerate(read_small(clip.info, 1280, "", start, now - start)):
                 glance = self._retoucher.glance(earlier)
                 if before is not None and np.abs(glance - before).mean() > reference.CUT:
-                    reference = SkinReference(4)
+                    reference = SkinReference(fps)
                 before = glance
                 view = self._retoucher.look_at(earlier) if i % every == 0 else None
                 if view is not None:
                     view.glance = 0  # cuts are already handled above
-                    reference.shift(view)
-        if before is not None and np.abs(seen.glance - before).mean() > reference.CUT:
-            reference = SkinReference(4)
-        glance, seen.glance = seen.glance, 0
-        shift = reference.shift(seen)
-        seen.glance = glance
-        seen.hints = self._retoucher.hints(seen.image)
-        return frame, seen, shift
+                    for _ in range(max(1, round(fps / 4))):  # it stands for the skipped ones
+                        reference.shift(view)
+        self._cut_from = before
+        reference._glance = before
+        return reference

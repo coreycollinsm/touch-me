@@ -82,7 +82,7 @@ aside { background: var(--panel); min-height: 0; overflow-y: auto; }
 .over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 20px; pointer-events: none; }
 .over button { pointer-events: auto; }
 .stage.wipe-view .over { left: 50%; }
-.over progress { width: 140px; }
+.over progress { width: 180px; }
 .empty { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: var(--bg); border: 1px dashed #505050; border-radius: 6px; }
 .empty h2 { font-size: 18px; } .empty p { color: var(--dim); margin-bottom: 6px; }
 .none .empty { display: flex; } .none .transport, .none .timeline, .none .bar { visibility: hidden; }
@@ -96,6 +96,8 @@ aside { background: var(--panel); min-height: 0; overflow-y: auto; }
 .marks button { position: absolute; top: 0; width: 14px; min-height: 14px; height: 14px; margin-left: -7px; padding: 0; background: none; }
 .marks button::after { content: ""; position: absolute; inset: 3px; background: var(--mark); transform: rotate(45deg); border-radius: 1px; }
 .marks i { position: absolute; top: 5px; height: 5px; border-radius: 3px; background: var(--mark); }
+.marks i.old { opacity: .35; }
+#savedAs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .head-line { position: absolute; top: 12px; bottom: -3px; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .6); pointer-events: none; }
 
 fieldset { border: 0; padding: 0; min-width: 0; }

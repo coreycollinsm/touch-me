@@ -3,6 +3,7 @@
 import json
 import secrets
 import subprocess
+import threading
 import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,8 +11,10 @@ from itertools import count
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from .play import Player
 from .preview import Clip, Previewer
-from .problem import Problem
+from .problem import Problem, Stopped
+from .queue import Item, Queue
 from .settings import NATURAL, PROFILES, Profiles, Settings
 
 PAGE = Path(__file__).with_name("ui")
@@ -47,6 +50,11 @@ class App:
         self.preferences = profiles_path.with_name("preferences.json")
         self.clips: dict[str, Clip] = {}
         self.preview = Previewer()
+        self.player = Player()
+        self.queue = Queue()
+        self.results: dict[str, tuple[Item, Clip | None]] = {}  # latest per video
+        self._moving = threading.Lock()  # one two-second preview at a time
+        self._cancel, self._progress = threading.Event(), 0.0
         self._ids = count(1)
         self.session = secrets.token_hex(4)
         self.folder = self._remembered_folder()
@@ -63,6 +71,27 @@ class App:
             raise Problem("This video is no longer in the list.")
         return self.clips[key]
 
+    def close(self):
+        self._cancel.set()
+        self.queue.stop()
+        self.player.close()
+
+    def saved(self, key) -> Clip:
+        """The finished video, for showing next to the original."""
+        item, clip = self.results.get(key, (None, None))
+        if item is None or item.output is None:
+            raise Problem("This video hasn't been retouched yet.")
+        if not item.output.exists():
+            raise Problem(f"{item.output.name} has been moved or deleted.")
+        if clip is None:
+            clip = Clip(f"{key}-{item.output.name}", item.output)
+            self.results[key] = (item, clip)
+        return clip
+
+    def idle(self):
+        if self.queue.running:
+            raise Problem("Previews are paused while the queue runs.")
+
     def number(self, clip, value) -> int:
         number = int(value)
         if not 0 <= number < len(clip.times):
@@ -75,7 +104,7 @@ class App:
         folder = self.folder and str(self.folder).replace(str(Path.home()), "~", 1)
         return {"session": self.session, "folder": folder,
                 "videos": [self.describe(c) for c in self.clips.values()],
-                "default": self.profiles.default,
+                "default": self.profiles.default, **self.progress(),
                 "profiles": [{"name": n, "builtin": n == NATURAL, "v": vars(self.profiles.get(n))}
                              for n in self.profiles.names()]}
 
@@ -84,6 +113,49 @@ class App:
         info = clip.info
         return {"id": clip.key, "name": clip.path.name, "w": info.width, "h": info.height,
                 "fps": float(info.fps), "dur": info.duration}
+
+    def progress(self):
+        """How the queue and the two-second preview are getting on."""
+        for item in self.queue.items:
+            if item.status == "done" and self.results.get(item.id, (None,))[0] is not item:
+                self.results[item.id] = (item, None)
+        return {"running": self.queue.running, "left": self.queue.seconds_left(),
+                "queue": [i.describe() for i in self.queue.items],
+                "saved": {k: i.describe() for k, (i, _) in self.results.items()},
+                "moving": self._progress}
+
+    def run(self, videos):
+        clips = [(self.clip(v["id"]), Settings(**v["settings"])) for v in videos]
+        self._cancel.set()
+        self.preview.forget()
+        self.queue.start([Item(c.key, c.path, len(c.times), s) for c, s in clips], self.folder)
+        return self.progress()
+
+    def stop(self):
+        self.queue.stop()
+        return self.progress()
+
+    def two_seconds(self, clip, number, settings):
+        self.idle()
+        self._cancel.set()  # the newest request wins
+        with self._moving:
+            self._cancel.clear()
+
+            def progress(share):
+                self._progress = share
+                if self._cancel.is_set():
+                    raise Stopped
+
+            self._progress = 0.0
+            return self.player.two_seconds(clip, number, settings, self.preview, progress)
+
+    def cancel(self):
+        self._cancel.set()
+        return {}
+
+    def reveal(self, id):
+        subprocess.run(["open", "-R", str(self.saved(id).path)], check=False)
+        return {}
 
     def add(self):
         problems, added = [], []
@@ -102,6 +174,10 @@ class App:
         return {"added": added, "problems": problems}
 
     def remove(self, id):
+        if self.queue.running and any(i.id == id and i.status in ("waiting", "running")
+                                      for i in self.queue.items):
+            raise Problem("Stop the queue before removing this video.")
+        self.results.pop(id, None)
         self.clips.pop(id, None)
         return {}
 
@@ -130,7 +206,8 @@ class App:
         return self.state()
 
 
-POSTS = {"add", "remove", "set_folder", "save_profile", "delete_profile", "default_profile"}
+POSTS = {"add", "remove", "run", "stop", "cancel", "reveal", "set_folder", "save_profile", "delete_profile",
+         "default_profile"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -150,7 +227,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy",
-                         "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'")
+                         "default-src 'self'; img-src 'self' blob:; media-src blob:; frame-ancestors 'none'")
         for header in headers:
             self.send_header(*header)
         self.end_headers()
@@ -206,6 +283,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(b"", "image/x-icon")
         if path == "/api/state":
             return self.reply(self.app.state())
+        if path == "/api/progress":
+            return self.reply(self.app.progress())
+        if path == "/api/play":
+            return self.play(query)
         if path == "/api/strip":
             clip = self.app.clip(query["id"])
             data, thumbs = clip.strip()
@@ -213,9 +294,31 @@ class Handler(BaseHTTPRequestHandler):
                               headers=[("X-Thumbs", thumbs), ("X-Frames", len(clip.times))])
         if path == "/api/frame":
             clip = self.app.clip(query["id"])
+            if "saved" in query:
+                clip = self.app.saved(query["id"])
             number = self.app.number(clip, query["n"])
             return self.reply(self.app.preview.still(clip, number), "image/jpeg")
         self.reply({"error": "Not found"}, status=404)
+
+    def play(self, query):
+        clip = self.app.clip(query["id"])
+        number = self.app.number(clip, query["n"])
+        saved = self.app.saved(query["id"]) if "saved" in query else None
+        process, codecs = self.app.player.stream(clip, number, saved)
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("X-Codecs", codecs)
+            self.send_header("Transfer-Encoding", "chunked")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            while data := process.stdout.read1(1 << 18):
+                self.wfile.write(b"%x\r\n%b\r\n" % (len(data), data))
+            self.wfile.write(b"0\r\n\r\n")
+        finally:  # also when the page stops listening
+            process.kill()
+            process.stdout.close()
+            process.wait()
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
@@ -227,7 +330,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def post(self, path, data):
         name = path.removeprefix("/api/")
+        if name == "two_seconds":
+            clip = self.app.clip(data["id"])
+            try:
+                file, first, frames, face = self.app.two_seconds(
+                    clip, self.app.number(clip, data["n"]), Settings(**data["settings"]))
+            except Stopped:
+                return self.reply({"stopped": True})
+            video = file.read_bytes()
+            file.unlink()
+            if not face:
+                return self.reply({"face": False})
+            return self.reply(video, "video/mp4", headers=[("X-First", first), ("X-Frames", frames)])
         if name == "preview":
+            self.app.idle()
             clip = self.app.clip(data["id"])
             found = self.app.preview.retouched(clip, self.app.number(clip, data["n"]),
                                                Settings(**data["settings"]))
@@ -258,8 +374,12 @@ def start(app: App, port=PORT) -> tuple[Server, str]:
 
 
 def serve():
-    server, address = start(App())
+    app = App()
+    server, address = start(app)
     print(f"touch-me is open in your browser.\n\nIf you don't see it, open this link:\n  {address}"
           "\n\nKeep this window open. Press Ctrl-C to quit.", flush=True)
     webbrowser.open(address)
-    server.serve_forever()
+    try:
+        server.serve_forever()
+    finally:
+        app.close()

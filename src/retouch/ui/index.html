@@ -9,7 +9,7 @@
 <body>
 <header>
   <h1>touch-me</h1>
-  <div class="run"><span class="note" id="goNote">Retouching the queue comes in the next step</span><button class="primary" id="go" disabled>Retouch</button></div>
+  <div class="run"><span id="runText"></span><progress id="runBar" hidden></progress><button id="stop" hidden>Stop</button><button class="primary" id="go">Retouch</button></div>
 </header>
 
 <main id="app">
@@ -52,11 +52,13 @@
     </div>
     <div class="transport">
       <button id="back" aria-label="Previous frame" title="Previous frame (←)">‹</button>
-      <button id="play" hidden>Play</button>
+      <button id="play" title="Play or pause (space)">Play</button>
       <button id="fwd" aria-label="Next frame" title="Next frame (→)">›</button>
       <output id="time"></output>
       <span class="gap"></span>
-      <button id="pvClip" hidden>Preview 2 seconds</button>
+      <span class="note" id="savedAs"></span>
+      <button id="reveal" hidden>Show in Finder</button>
+      <button id="pvClip">Preview 2 seconds</button>
       <button id="pvFrame">Preview this frame</button>
     </div>
     <div class="timeline" id="timeline" role="slider" tabindex="0" aria-label="Timeline" aria-valuemin="0">
@@ -83,6 +85,7 @@
       <div id="sliders"></div>
       <button class="text" id="reset">Reset to profile</button>
     </fieldset>
+    <p class="note" id="lockNote" hidden>Settings are locked while the queue runs.</p>
   </aside>
 </main>
 

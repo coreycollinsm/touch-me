@@ -2,10 +2,11 @@ import struct
 
 import numpy as np
 
-from retouch.cli import clock, output_path
+from retouch.cli import clock
 from retouch.color import from_linear, to_linear, to_screen
 from retouch.face import Crop
 from retouch.frame import SkinReference, View
+from retouch.output import output_path
 from retouch.spatial import repair
 from retouch.track import _align
 
