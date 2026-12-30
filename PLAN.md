@@ -7,7 +7,7 @@
 One command that takes a video and saves a cleaned-up copy:
 
 ```
-uv run retouch video.mov      # writes video_retouched.mov
+touchme video.mov      # writes video_retouched.mov
 ```
 
 The look is "good skin day," not "beauty filter": calm redness and fade blemishes, but keep pores, stubble, moles, freckles and face shape.
@@ -115,14 +115,21 @@ Added at the user's request, tested on `test_footage_002.MOV` (talking, grinning
 
 ## Phase 4: The simple command
 
-- [ ] Wrap it all in `retouch video.mov`, with progress and time remaining
-- [ ] Never overwrite an existing file, and clean up after a cancelled run
-- [ ] Clear messages for a missing file, no face or low disk space
-- [ ] Test 30 fps, standard (non-HDR) color and landscape, using converted copies of the sample
-- [ ] Add a few automated tests and a short README
+- [x] Wrap it all in `touchme video.mov`, with progress and time remaining
+- [x] Never overwrite an existing file, and clean up after a cancelled run
+- [x] Clear messages for a missing file, no face or low disk space
+- [x] Test 30 fps, standard (non-HDR) color and landscape, using converted copies of the sample
+- [x] Add a few automated tests and a short README
 
 **Done when:** a fresh setup following the README produces a retouched video.
 **Safe stop 4:** version 1 complete.
+
+## Before publishing
+
+- [ ] Decide on a license for this code (suggested: Apache 2.0)
+- [ ] Decide which email appears in the git history
+- [ ] Try the ZIP download from GitHub itself
+- [ ] Optional: host the converted models, so installing doesn't need the conversion step
 
 ## Later, only if needed
 
@@ -150,5 +157,5 @@ Added at the user's request, tested on `test_footage_002.MOV` (talking, grinning
 | 1. One frame | Approved (combined look) | ABPN is Apache 2.0, no login, runs locally. Three looks built: simple, ABPN, combined (recommended). Spot removal is face only, so neck moles stay; a pinkish mole on the face could still be mistaken for a pimple |
 | 2. One second | Approved | Tested on 4.4-5.4s plus two half-second sections. Tracking cuts correction flicker from about 0.30% to 0.10% per frame; sliding stays within 1.3 px at 4K. Speed about 2.4 frames per second before saving. Scene-cut reset and no-face frames tested |
 | 3. Full sample | Approved | 549 frames in 114 s (4.8 per second), 3.5 GB peak memory. Frame times and both audio tracks identical to the original. HLG HDR kept; Dolby Vision data and GPS location are not carried over. No-face frames skipped with fades, tested on a made-up clip where the face slides out of view |
-| 3b. Teeth | Teeth approved; head-turn fix awaiting review | 523 frames in 116 s. 34 frames with no visible face skipped. Frame times match the original |
-| 4. Command | Not started | |
+| 3b. Teeth | Approved | 523 frames in 116 s. 34 frames with no visible face skipped. Frame times match the original |
+| 4. Command | Awaiting review | `touchme` command and `install.sh`. Clean install tested in a throwaway home folder. Tested HDR, standard color, landscape and rotated clips, bad files, no face, and cancelling. The user will run `test_footage_003.MOV` themselves |

@@ -65,9 +65,10 @@ class SkinReference:
 
 
 class FrameRetoucher:
-    def __init__(self, hlg, look="combined"):
+    def __init__(self, hlg, look="combined", teeth=True):
         self.hlg = hlg
         self.look = look
+        self.teeth = teeth
         self.exposure = EXPOSURE if hlg else 1.0
         self.finder = FaceFinder()
         self.abpn = None if look == "simple" else Abpn()
@@ -93,10 +94,10 @@ class FrameRetoucher:
     def correct(self, seen, shift=0.0):
         """Work out the corrections for a View."""
         gain = self._gain(seen.image, seen.skin, seen.face, shift)
-        if seen.points is None:
-            nothing = np.zeros_like(seen.skin)
+        if seen.points is None or not self.teeth:
+            features = None if seen.points is None else seen.features
             return Analysis(seen.crop, seen.image, gain, seen.skin,
-                            np.zeros_like(seen.image), nothing, None)
+                            np.zeros_like(seen.image), np.zeros_like(seen.skin), features)
         return Analysis(seen.crop, seen.image, gain, seen.skin,
                         *clean_teeth(seen.image, seen.points), seen.features)
 

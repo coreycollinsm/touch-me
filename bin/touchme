@@ -1,0 +1,8 @@
+#!/bin/sh
+# Finds its own folder, so it works from anywhere.
+here="$(cd "$(dirname "$0")/.." && pwd)"
+if [ ! -x "$here/.venv/bin/python" ]; then
+    echo "touchme isn't set up yet. Run: sh \"$here/install.sh\"" >&2
+    exit 1
+fi
+PYTHONPATH="$here/src" exec "$here/.venv/bin/python" -m retouch "$@"

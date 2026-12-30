@@ -88,7 +88,7 @@ def read_frames(info: VideoInfo, start: float = 0, seconds: float | None = None)
     process = subprocess.Popen(
         ["ffmpeg", "-v", "error", "-ss", str(start), *limit, "-i", str(info.path),
          "-map", "0:v:0", "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb48le", "-"],
-        stdout=subprocess.PIPE)
+        stdout=subprocess.PIPE, start_new_session=True)  # so Ctrl-C reaches us, not FFmpeg
     size = info.width * info.height * 6
     try:
         while len(raw := process.stdout.read(size)) == size:
@@ -118,7 +118,7 @@ class VideoWriter:
              # No reordered frames, so exact timestamps can be put back afterwards.
              "-c:v", "hevc_videotoolbox", "-profile:v", "main10", "-b:v", f"{mbps}M", "-bf", "0",
              "-tag:v", "hvc1", str(path)],
-            stdin=subprocess.PIPE)
+            stdin=subprocess.PIPE, start_new_session=True)
 
     def write(self, frame):
         self._process.stdin.write(np.ascontiguousarray(frame).data)
@@ -155,16 +155,20 @@ def finish(info: VideoInfo, encoded: Path, output: Path):
     subprocess.run([sys.executable, "-m", "retouch.retime", str(encoded), str(timed)],
                    input=json.dumps({"times": times, "unit": unit.denominator}),
                    text=True, check=True)
-    _combine(info, timed, output, "1:a?")
+    try:
+        _combine(info, timed, output, "1:a?")
+    except subprocess.CalledProcessError:
+        # Some audio can't be copied into a .mov file; convert it instead.
+        _combine(info, timed, output, "1:a:0?", ["-c:a", "aac", "-b:a", "256k"])
     if not repair(info.path, output):
         _combine(info, timed, output, "1:a:0?")  # keep just the main audio
 
 
-def _combine(info: VideoInfo, timed: Path, output: Path, audio: str):
+def _combine(info: VideoInfo, timed: Path, output: Path, audio: str, encode=()):
     # Capture date and camera are kept. The GPS location is left out on purpose.
     subprocess.run(
         ["ffmpeg", "-v", "error", "-y", "-i", str(timed), "-i", str(info.path),
-         "-map", "0:v:0", "-map", audio, "-c", "copy", "-map_metadata", "1",
+         "-map", "0:v:0", "-map", audio, "-c", "copy", *encode, "-map_metadata", "1",
          "-metadata", "com.apple.quicktime.location.ISO6709=",
          "-metadata", "com.apple.quicktime.location.accuracy.horizontal=",
          "-metadata", "location=", "-metadata", "location-eng=",

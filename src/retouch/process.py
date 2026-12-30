@@ -13,12 +13,14 @@ from .video import VideoInfo, VideoWriter, finish, read_frames
 WORKERS = 3  # frames analyzed at once; each frame in progress holds about 50 MB at 4K
 
 
-def retouch_video(info: VideoInfo, output: Path, progress=lambda done, touched: None):
+def retouch_video(info: VideoInfo, output: Path, progress=lambda done, touched: None,
+                  teeth: bool = True):
+    """Saves to `output` only once everything succeeded and a face was found."""
     local = threading.local()
 
     def retoucher():
         if not hasattr(local, "retoucher"):
-            local.retoucher = FrameRetoucher(info.is_hlg)
+            local.retoucher = FrameRetoucher(info.is_hlg, teeth=teeth)
         return local.retoucher
 
     def look_at(frame):
@@ -84,5 +86,8 @@ def retouch_video(info: VideoInfo, output: Path, progress=lambda done, touched: 
             raise
         finally:
             frames.close()
-        finish(info, encoded, output)
+        if touched:
+            finished = Path(folder) / "finished.mov"
+            finish(info, encoded, finished)
+            finished.rename(output)
     return done, touched
