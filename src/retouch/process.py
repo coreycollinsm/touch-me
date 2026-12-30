@@ -1,4 +1,8 @@
-"""Retouching a whole video as a stream, with the steps overlapping."""
+"""Correcting a whole video as a stream, with the steps overlapping.
+
+The scene is studied first, in a pass of its own. Then every frame gets its light and color,
+and after that the retouching, so retouching judges the picture people will see.
+"""
 
 import os
 import shutil
@@ -8,19 +12,47 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .frame import FrameRetoucher, SkinReference
+from .face import FaceFinder
+from .frame import FrameRetoucher
+from .grade import grade
 from .output import output_path
+from .people import People
 from .problem import Problem
+from .scene import Scene
 from .settings import Settings
 from .skin import Abpn
-from .track import Tracker
+from .subject import SubjectFinder
 from .video import VideoInfo, VideoWriter, finish, open_video, read_frames
 
 WORKERS = 3  # frames analyzed at once; each frame in progress holds about 50 MB at 4K
+STUDY = 0.15  # the first pass, as a share of the whole job
 
 
-def corrected(info: VideoInfo, frames, settings: Settings, render, reference=None):
-    """Yield (was it retouched, render(retoucher, frame, correction or None)) for each frame."""
+def study(info: VideoInfo, start: float = 0, seconds: float | None = None,
+          progress=lambda done: None) -> Scene:
+    """The first pass. Its large model is out of memory again when this returns."""
+    return Scene(info, SubjectFinder(FaceFinder()._segment), start, seconds, progress)
+
+
+def grade_with(frame, info, scene, number, settings: Settings):
+    return grade(frame, info.is_hlg, scene.moment(number, frame),
+                 *(settings.strength(name) for name in ("light", "color", "pop")))
+
+
+def graded(info: VideoInfo, frames, scene: Scene, settings: Settings, first=0):
+    """Yield frames with their light and color corrected. `first` is where in the scene they start."""
+    with ThreadPoolExecutor(2) as pool:
+        waiting = deque()
+        for number, frame in enumerate(frames, first):
+            waiting.append(pool.submit(grade_with, frame, info, scene, number, settings))
+            if len(waiting) > 2:
+                yield waiting.popleft().result()
+        while waiting:
+            yield waiting.popleft().result()
+
+
+def corrected(info: VideoInfo, frames, settings: Settings, render, people=None):
+    """Yield (was it retouched, render(retoucher, frame, [(crop, gain), ...])) for each frame."""
     local = threading.local()
     abpn = Abpn()  # safe to share, and each copy would take over 800 MB
 
@@ -36,21 +68,21 @@ def corrected(info: VideoInfo, frames, settings: Settings, render, reference=Non
         return retoucher().correct(seen, shift)
 
     main = FrameRetoucher(info.is_hlg, look="simple")  # for tracking and applying only
-    reference = reference or SkinReference(float(info.fps))
-    tracker = Tracker(main, float(info.fps))
+    people = people or People(main, float(info.fps))
     with ThreadPoolExecutor(WORKERS) as analyzers, ThreadPoolExecutor(2) as appliers:
         looking, analyzing, applying = deque(), deque(), deque()
 
         def correct_one():
             frame, result = looking.popleft()
-            seen = result.result()
-            job = None if seen is None else analyzers.submit(correct, seen, reference.shift(seen))
-            analyzing.append((frame, job))
+            jobs = [(person, seen and analyzers.submit(correct, seen, person.reference.shift(seen)))
+                    for person, seen in people.match(result.result())]
+            analyzing.append((frame, jobs))
 
         def track_one():
-            frame, job = analyzing.popleft()
-            steady = tracker.step(frame, job and job.result())
-            applying.append((steady is not None, appliers.submit(render, main, frame, steady)))
+            frame, jobs = analyzing.popleft()
+            steady = [person.tracker.step(frame, job and job.result()) for person, job in jobs]
+            found = [(s.crop, s.gain) for s in steady if s is not None]
+            applying.append((bool(found), appliers.submit(render, main, frame, found)))
 
         def done_one():
             changed, result = applying.popleft()
@@ -72,36 +104,44 @@ def corrected(info: VideoInfo, frames, settings: Settings, render, reference=Non
             yield done_one()
 
 
-def _apply(retoucher, frame, steady):
-    return frame if steady is None else retoucher.apply(frame, steady.crop, steady.gain)
+def _apply(retoucher, frame, found):
+    return retoucher.apply(frame, found) if found else frame
 
 
 def retouch_video(info: VideoInfo, output: Path, progress=lambda done, touched: None,
                   settings: Settings = Settings()):
-    """Saves to `output` only once everything succeeded and a face was found.
+    """Saves to `output` only once everything succeeded and there was something to correct.
 
-    `progress` can raise an exception to stop early; nothing is saved then.
+    `progress` gets the work done so far, counted in frames. It can raise an exception to
+    stop early; nothing is saved then.
     """
     done = touched = 0
+    before = STUDY if settings.picture else 0
+    scene = study(info, progress=lambda n: progress(n * before, 0)) if settings.picture else None
     with tempfile.TemporaryDirectory(prefix=".retouch-", dir=output.parent) as folder:
         encoded = Path(folder) / "encoded.mov"
         writer = VideoWriter(encoded, info, info.width, info.height, info.fps,
                              mbps=max(10, round(info.mbps * 1.3)))
-        frames = read_frames(info)
-        results = corrected(info, frames, settings, _apply)
+        steps = [read_frames(info)]
+        if scene:
+            steps.append(graded(info, steps[-1], scene, settings))
+        if settings.skin or settings.teeth:
+            steps.append(corrected(info, steps[-1], settings, _apply))
+        else:
+            steps.append((False, frame) for frame in steps[-1])
         try:
-            for changed, frame in results:
+            for changed, frame in steps[-1]:
                 writer.write(frame)
                 done += 1
-                touched += changed
-                progress(done, touched)
+                touched += changed or bool(scene)
+                progress((scene.frames if scene else 0) * before + done * (1 - before), touched)
             writer.close()
         except BaseException:
             writer.abort()
             raise
         finally:
-            results.close()
-            frames.close()
+            for step in reversed(steps):
+                step.close()
         if touched:
             finished = Path(folder) / "finished.mov"
             finish(info, encoded, finished)
@@ -111,7 +151,7 @@ def retouch_video(info: VideoInfo, output: Path, progress=lambda done, touched: 
 
 def retouch_file(source: Path, folder: Path | None, settings: Settings, progress) -> Path:
     """Check everything, retouch, and return where the result was saved."""
-    if not (settings.skin or settings.teeth):
+    if not (settings.picture or settings.skin or settings.teeth):
         raise Problem("Everything is turned off in these settings, so there is nothing to do.")
     info = open_video(source)
     folder = folder or source.parent

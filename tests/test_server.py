@@ -70,7 +70,7 @@ def test_adding_videos(page, tmp_path):
 
 
 def test_profiles_and_folder(page, tmp_path):
-    values = dict(redness=80, blemishes=50, evening=50, whitening=0, stains=0)
+    values = dict(light=50, color=0, pop=20, redness=80, blemishes=50, evening=50, whitening=0, stains=0)
     state = json.loads(page("/api/save_profile", {"name": "Bold", "settings": values})[1])
     assert state["profiles"][1] == {"name": "Bold", "builtin": False, "v": values}
     assert page("/api/save_profile", {"name": "Natural", "settings": values})[0] == 400

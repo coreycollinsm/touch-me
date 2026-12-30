@@ -10,6 +10,7 @@ _LUMA = np.array([[0.2126, 0.7152, 0.0722]], np.float32)
 _STEPS = 4096
 SKIN_CALM = 1 / 3
 SKIN_WARMTH = 0.6
+STRIP = 48  # rows
 CONTRAST = 0.10  # more than this soon looks harsh on faces
 
 
@@ -31,10 +32,8 @@ def grade(frame, hlg, moment: Moment, light=1.0, color=1.0, pop=1.0):
     """Correct one frame. Retouching comes after this, so it judges the picture people will see."""
     height, width = frame.shape[:2]
     needs = moment.needs
-    linear = to_linear(frame, hlg)  # vivid HDR colors go below zero here; that's fine
     tint = np.exp(needs[TINT] * 0.45 * color)
     tint /= float(_LUMA[0] @ tint)
-    linear *= tint.astype(np.float32)
 
     # Subject and background maps, softened so there is no edge to see.
     subject = moment.subject.astype(np.float32) / 255
@@ -52,14 +51,26 @@ def grade(frame, hlg, moment: Moment, light=1.0, color=1.0, pop=1.0):
     maps = np.dstack([up, down, richer, skin]).astype(np.float32)
     maps = cv2.resize(maps, (width, height), interpolation=cv2.INTER_LINEAR)
 
-    table, keep, top = _tone_table(hlg, needs[LIFT] * 0.6 * light, CONTRAST * light)
+    tables = _tone_table(hlg, needs[LIFT] * 0.6 * light, CONTRAST * light)
+    out = np.empty_like(frame)
+    for y in range(0, height, STRIP):  # small enough to stay in the processor's fast memory
+        rows = slice(y, y + STRIP)
+        out[rows] = _strip(frame[rows], hlg, maps[rows], tables, tint.astype(np.float32),
+                           tone.astype(np.float32))
+    return out
+
+
+def _strip(frame, hlg, maps, tables, tint, tone):
+    table, keep, top = tables
+    linear = to_linear(frame, hlg) * tint  # vivid HDR colors go below zero here; that's fine
+    up, down, richer, skin = cv2.split(maps)
     luma = np.maximum(cv2.transform(linear, _LUMA), 0)
     index = np.minimum(cv2.sqrt(luma / np.float32(top)) * (_STEPS - 1), _STEPS - 1).astype(np.uint16)
-    brighter = table[index] + maps[..., 0] * keep[index] + maps[..., 1]
+    brighter = table[index] + up * keep[index] + down
     amount = cv2.exp(brighter)
     # Saturation: move away from, or toward, gray of the same brightness. Brighter skin also
     # looks redder, by about the cube root, so that part is taken back out.
-    richer = maps[..., 2] * cv2.exp(np.maximum(brighter, 0) * maps[..., 3] * -SKIN_CALM)
+    richer = richer * cv2.exp(np.maximum(brighter, 0) * skin * -SKIN_CALM)
     out = linear * (richer * amount)[..., None] + (luma * (amount * (1 - richer)))[..., None]
-    out *= cv2.exp(maps[..., 3:] * tone.astype(np.float32)[None, None])
+    out *= cv2.exp(skin[..., None] * tone)
     return from_linear(out, hlg)

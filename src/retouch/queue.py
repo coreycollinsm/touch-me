@@ -74,17 +74,17 @@ class Queue:
             awake.wait()
 
     def _one(self, item, folder):
-        item.status, since = "running", None
+        item.status, since, first = "running", None, 0
 
         def progress(done, _):
-            nonlocal since
+            nonlocal since, first
             if self._stop.is_set():
                 raise Stopped
             item.done = done
-            if done == 15:  # the first frames wait for the models to load
-                since = time.monotonic()
-            elif done > 30 and since:
-                self._pace = (time.monotonic() - since) / (done - 15)
+            if since is None and done >= 15:  # the first frames wait for the models to load
+                since, first = time.monotonic(), done
+            elif since and done > first + 15:
+                self._pace = (time.monotonic() - since) / (done - first)
 
         try:
             item.output = self._retouch(item.path, folder, item.settings, progress)

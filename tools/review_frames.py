@@ -28,11 +28,11 @@ for seconds in sys.argv[3:]:
     frame = read_frame(video, float(seconds))
     images = {"Original": frame}
     for look, retoucher in retouchers.items():
-        found = retoucher.analyze(frame)
+        found = next(iter(retoucher.analyze(frame)), None)  # the largest face
         if found is None:
             sys.exit(f"No face at {seconds}s")
         crop, gain = found.crop, found.gain + found.teeth
-        images[look.capitalize()] = retoucher.apply(frame, crop, gain)
+        images[look.capitalize()] = retoucher.apply(frame, [(crop, gain)])
     changed = (images["Combined"] != frame).any(axis=2)
     print(f"{seconds}s: {changed.mean():.1%} of the frame changed")
 

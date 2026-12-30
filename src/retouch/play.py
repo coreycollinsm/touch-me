@@ -2,6 +2,7 @@
 
 import subprocess
 import tempfile
+from collections import deque
 from itertools import islice
 from pathlib import Path
 
@@ -11,7 +12,7 @@ import numpy as np
 from .color import to_screen
 from .face import Crop
 from .preview import Clip, Previewer
-from .process import corrected
+from .process import corrected, graded, study
 from .settings import Settings
 from .video import read_frames
 
@@ -74,7 +75,7 @@ class Player:
 
     def two_seconds(self, clip: Clip, number: int, settings: Settings, preview: Previewer,
                     progress) -> tuple[Path, int, int, bool]:
-        """Retouch about two seconds: (video with both sides, first frame, how many, any face)."""
+        """Retouch about two seconds: (video with both sides, first frame, how many, any change)."""
         info, fps = clip.info, float(clip.info.fps)
         wanted = min(len(clip.times), max(2, round(SECONDS * fps)))
         first = min(number, len(clip.times) - wanted)
@@ -82,14 +83,21 @@ class Player:
         width, height = shown_size(info)
         scale = width / info.width
 
-        def render(retoucher, frame, steady):
-            small = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
-            after = small
-            if steady is not None:
-                crop = Crop(*(round(x * scale) for x in
-                              (steady.crop.x, steady.crop.y, steady.crop.size)))
-                after = retoucher.apply(small, crop, steady.gain)
-            both = to_screen(np.hstack([small, after]), info.is_hlg)
+        originals = deque()
+
+        def remember(frames):
+            for frame in frames:
+                originals.append(cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA))
+                yield frame
+
+        def render(retoucher, frame, found):
+            after = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
+            small = [(Crop(*(round(x * scale) for x in (crop.x, crop.y, crop.size))), gain)
+                     for crop, gain in found]
+            return retoucher.apply(after, small)
+
+        def side_by_side(after):
+            both = to_screen(np.hstack([originals.popleft(), after]), info.is_hlg)
             return (both * 255 + 0.5).astype(np.uint8)
 
         path = Path(tempfile.mkstemp(suffix=".mp4", dir=self.folder)[1])
@@ -98,14 +106,31 @@ class Player:
              "-s", f"{width * 2}x{height}", "-r", str(info.fps), "-i", "-", "-vf", _LABELS,
              *_CODEC, "-b:v", "24M", "-g", "5", "-movflags", "+faststart", str(path)],
             stdin=subprocess.PIPE, start_new_session=True)
-        frames = read_frames(info, clip.moment(first - lead))
-        results = None
-        touched = False
+        steps = [read_frames(info, clip.moment(first - lead))]
+        total, touched = lead + wanted, settings.picture
         try:
-            reference = preview.skin_before(clip, first - lead, fps)
-            results = corrected(info, islice(frames, lead + wanted), settings, render, reference)
-            for i, (changed, both) in enumerate(results):
-                progress((i + 1) / (lead + wanted))
+            scene, begin = None, first - lead
+            if settings.picture:
+                # As in the finished video, light changes are known a little ahead.
+                early = int(np.searchsorted(clip.times, clip.times[begin] - preview.BEFORE))
+                length = clip.times[begin] - clip.times[early] + total / fps + preview.AFTER
+                around = length * fps
+                scene = study(info, clip.moment(early), length,
+                              lambda n: progress(0.2 * min(1, n / around)))
+            steps.append(remember(islice(steps[-1], total)))
+            if scene:
+                steps.append(graded(info, steps[-1], scene, settings, begin - early))
+            if settings.skin or settings.teeth:
+                people = preview.people_before(clip, begin, fps, scene, early if scene else 0,
+                                               settings)
+                steps.append(corrected(info, steps[-1], settings, render, people))
+            else:
+                steps.append((False, cv2.resize(f, (width, height), interpolation=cv2.INTER_AREA))
+                             for f in steps[-1])
+            for i, (changed, after) in enumerate(steps[-1]):
+                both = side_by_side(after)
+                share = (i + 1) / total
+                progress(0.2 + 0.8 * share if scene else share)
                 if i >= lead:
                     touched |= changed
                     encoder.stdin.write(both.data)
@@ -118,7 +143,6 @@ class Player:
             path.unlink(missing_ok=True)
             raise
         finally:
-            if results is not None:
-                results.close()
-            frames.close()
+            for step in reversed(steps):
+                step.close()
         return path, first, wanted, touched

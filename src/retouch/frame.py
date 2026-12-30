@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from .color import from_linear, to_linear, to_preview
-from .face import WORK, Crop, FaceFinder
+from .face import WORK, Crop, FaceFinder, ownership
 from .settings import Settings
 from .skin import Abpn, calm_level, correct
 from .teeth import clean_teeth
@@ -54,6 +54,10 @@ class SkinReference:
         self._recent = deque(maxlen=max(1, round(fps * 2)))
         self._glance = None
 
+    def restart(self):
+        """The next frame doesn't directly follow the last one, so don't compare them."""
+        self._glance = None
+
     def shift(self, seen):
         """How much to move this frame's own estimate. Call once per frame, in order."""
         if seen.calm is None:
@@ -78,22 +82,27 @@ class FrameRetoucher:
         self.abpn = None if look == "simple" else abpn or Abpn()
 
     def look_at(self, frame):
-        """Find the face and skin. Returns a View, or None when no facial skin is visible."""
+        """Find the faces and their skin. Returns a View for each; none without facial skin."""
         height, width = frame.shape[:2]
         half = cv2.resize(frame, (width // 2, height // 2), interpolation=cv2.INTER_AREA)
         quarter = cv2.resize(half, (width // 4, height // 4), interpolation=cv2.INTER_AREA)
         small = self._preview8(quarter)
-        found = self.finder.locate(small, width, height)
-        if found is None:
-            return None
-        points, crop = found
+        found, glance = self.finder.locate(small, width, height), _glance(small)
+        crops = [crop for _, crop in found]
+        return [self._view_of(half, points, crops, i, glance)
+                for i, (points, _) in enumerate(found)]
+
+    def _view_of(self, half, points, crops, which, glance):
+        crop = crops[which]
         image = self.view(half, crop, 2)
         if points is not None:
             to_crop = crop.warp()
             points = points @ to_crop[:, :2].T + to_crop[:, 2]
         skin, face, features = self.finder.skin_masks((image * 255).astype(np.uint8), points)
-        return View(crop, image, skin, face, features, points, calm_level(image, skin),
-                    _glance(small))
+        if len(crops) > 1:  # so skin inside two crops isn't corrected twice
+            mine = ownership(crops, which)
+            skin, face = skin * mine, face * mine
+        return View(crop, image, skin, face, features, points, calm_level(image, skin), glance)
 
     def glance(self, frame):
         return _glance(self._preview8(cv2.resize(frame, (128, 128), interpolation=cv2.INTER_AREA)))
@@ -111,12 +120,9 @@ class FrameRetoucher:
                                      self.settings.strength("stains")),
                         seen.features)
 
-    def analyze(self, frame, reference=None):
-        """Both steps at once. Returns an Analysis, or None when no facial skin is visible."""
-        seen = self.look_at(frame)
-        if seen is None:
-            return None
-        return self.correct(seen, reference.shift(seen) if reference else 0.0)
+    def analyze(self, frame):
+        """Both steps at once, for a single frame. Returns an Analysis for each face."""
+        return [self.correct(seen) for seen in self.look_at(frame)]
 
     def view(self, reduced, crop, factor):
         """Normal-color analysis crop, taken from a frame already shrunk by `factor`."""
@@ -145,11 +151,12 @@ class FrameRetoucher:
         return correct(image, skin, face, blemish, base,
                        settings.strength("redness"), settings.strength("blemishes"), shift)
 
-    def apply(self, frame, crop, gain):
-        """Apply a gain map to the full-resolution frame."""
-        (x0, y0, x1, y1), changed = self.apply_crop(frame, crop, gain)
+    def apply(self, frame, found):
+        """Apply (crop, gain map) pairs to the full-resolution frame."""
         out = frame.copy()
-        out[y0:y1, x0:x1] = changed
+        for crop, gain in found:
+            (x0, y0, x1, y1), changed = self.apply_crop(out, crop, gain)
+            out[y0:y1, x0:x1] = changed
         return out
 
     def apply_crop(self, frame, crop, gain):

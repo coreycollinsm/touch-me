@@ -1,15 +1,15 @@
 import pytest
 
-from retouch.settings import NATURAL, RANGES, Profiles, Settings
+from retouch.settings import NATURAL, NO_PICTURE, RANGES, Profiles, Settings
 
 
 def test_natural():
-    assert Settings() == Settings(redness=25, blemishes=42, evening=37, whitening=50, stains=50)
+    assert Settings() == Settings(light=50, color=50, pop=50, redness=25, blemishes=42, evening=37, whitening=50, stains=50)
 
 
 def test_all_at_50_is_the_look_from_0_1():
     middle = Settings(**dict.fromkeys(RANGES, 50))
-    assert {n: middle.strength(n) for n in RANGES} == {
+    assert {n: middle.strength(n) for n in RANGES if n not in NO_PICTURE} == {
         "redness": 0.55, "blemishes": 0.8, "evening": 0.6, "whitening": 0.42, "stains": 0.7}
 
 
@@ -55,3 +55,11 @@ def test_a_damaged_file_is_reported_and_kept(tmp_path):
         with pytest.raises(ValueError, match="can't be read"):
             Profiles(path)
         assert path.read_text() == text
+
+
+def test_profiles_from_before_color_correction_keep_their_look(tmp_path):
+    path = tmp_path / "p.json"
+    path.write_text('{"default": "Mine", "profiles": {"Mine": {"redness": 80, "stains": 10}}}')
+    mine = Profiles(path).get()
+    assert not mine.picture and mine.redness == 80 and mine.stains == 10
+    assert Settings().picture and not Settings().without_color().picture

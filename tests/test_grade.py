@@ -20,7 +20,7 @@ def test_brighter_stays_brighter(hlg, backlit):
     """At the strongest setting, no shade may overtake a brighter one."""
     ramp = np.linspace(0, 65535, 512).astype(np.uint16)
     frame = np.repeat(np.tile(ramp, (32, 1))[..., None], 3, axis=2)
-    out = grade(frame, hlg, moment(32, 512, lift=0.6, backlit=backlit, pop=1), 1.8, 1.8, 1.8)
+    out = grade(frame, hlg, moment(32, 512, lift=0.6, backlit=backlit, pop=1), 2.2, 2.2, 2.2)
     assert (np.diff(out[16, :, 1].astype(int)) >= -40).all()
 
 
@@ -34,5 +34,5 @@ def test_zero_changes_nothing(hlg):
 @pytest.mark.parametrize("size", [(720, 1280), (1280, 720), (500, 500), (1081, 607)])
 def test_any_shape(size):
     frame = np.full((*size, 3), 20000, np.uint16)
-    out = grade(frame, True, moment(size[0] // 2, size[1] // 2, pop=1), 1.8, 1.8, 1.8)
+    out = grade(frame, True, moment(size[0] // 2, size[1] // 2, pop=1), 2.2, 2.2, 2.2)
     assert out.shape == frame.shape and out.dtype == np.uint16

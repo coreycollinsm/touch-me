@@ -35,11 +35,12 @@ def lap(name):
 clock = time.perf_counter()
 for frame in read_frames(video, start, seconds):
     lap("read")
-    found = retoucher.analyze(frame, reference)
+    seen = next(iter(retoucher.look_at(frame)), None)  # the largest face
+    found = seen and retoucher.correct(seen, reference.shift(seen))
     lap("analyze")
     steady = tracker.step(frame, found)
     lap("track")
-    done = frame if steady is None else retoucher.apply(frame, steady.crop, steady.gain)
+    done = frame if steady is None else retoucher.apply(frame, [(steady.crop, steady.gain)])
     lap("apply")
     if box is None:
         side = min(video.width, video.height)

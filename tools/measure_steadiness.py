@@ -20,7 +20,7 @@ retoucher = FrameRetoucher(video.is_hlg)
 found = []
 began = time.time()
 for frame in read_frames(video, float(sys.argv[2]), float(sys.argv[3])):
-    result = retoucher.analyze(frame)
+    result = next(iter(retoucher.analyze(frame)), None)  # the largest face
     if result is not None:
         found.append(result)
 print(f"{len(found)} frames analyzed at {len(found) / (time.time() - began):.1f} per second")

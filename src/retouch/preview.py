@@ -11,6 +11,8 @@ import numpy as np
 
 from .color import to_screen
 from .frame import EXPOSURE, FrameRetoucher, SkinReference
+from .people import People
+from .process import grade_with, study
 from .settings import Settings
 from .video import open_video, read_frame, read_frames, read_small, timestamps
 
@@ -97,11 +99,14 @@ class Clip:
 
 
 class Previewer:
+    BEFORE, AFTER = 2.0, 1.2  # seconds around a frame that decide how it is corrected
+
     def __init__(self):
         # The models stay on one thread, and one preview at a time is fastest anyway.
         self._engine = ThreadPoolExecutor(1)
-        self._frames, self._stills, self._looks = Recent(3), Recent(40), Recent(5)
-        self._retoucher = self._cut_from = None
+        self._frames, self._stills = Recent(3), Recent(40)
+        self._scenes, self._looks = Recent(8), Recent(3)
+        self._retoucher = None
         self._engine.submit(self._load)  # get the slow part over with early
 
     def _load(self):
@@ -118,7 +123,7 @@ class Previewer:
 
     def forget(self):
         """Free the memory held for quick previews."""
-        self._frames, self._looks = Recent(3), Recent(5)
+        self._frames, self._scenes, self._looks = Recent(3), Recent(8), Recent(3)
 
     def frame(self, clip: Clip, number: int) -> np.ndarray:
         return self._frames.get((clip.key, number), lambda: clip.read(number))
@@ -128,57 +133,80 @@ class Previewer:
                                 lambda: picture(self.frame(clip, number), clip.info.is_hlg))
 
     def retouched(self, clip: Clip, number: int, settings: Settings):
-        """The corrected part of a frame: (box, JPEG), or None if there is no face."""
+        """The corrected part of a frame: (box, JPEG), or None if nothing was corrected."""
         return self._engine.submit(self._retouch, clip, number, settings).result()
 
     def _retouch(self, clip, number, settings):
         retoucher = self._use(clip)
-        look = self._looks.get((clip.key, number), lambda: self._look(clip, number))
-        if look is None:
+        look = (settings.light, settings.color, settings.pop) if settings.picture else None
+        faces = settings.skin or settings.teeth
+        frame, seen = self._looks.get((clip.key, number, look, bool(faces)),
+                                      lambda: self._look(clip, number, settings))
+        if not seen and not settings.picture:
             return None
-        frame, seen, shift = look
         retoucher.settings = settings
-        found = retoucher.correct(seen, shift)
-        box, pixels = retoucher.apply_crop(frame, seen.crop, found.gain + found.teeth)
-        return box, picture(pixels, clip.info.is_hlg)
+        for view, shift in seen:
+            found = retoucher.correct(view, shift)
+            frame = retoucher.apply(frame, [(view.crop, found.gain + found.teeth)])
+        height, width = frame.shape[:2]
+        return (0, 0, width, height), picture(frame, clip.info.is_hlg)
 
-    def _look(self, clip, number):
-        """Everything about a frame that doesn't depend on the settings."""
+    def _look(self, clip, number, settings):
+        """Everything that doesn't depend on the skin and teeth settings:
+        the frame with its light and color done, and what was seen of each face."""
         frame = self.frame(clip, number)
-        seen = self._retoucher.look_at(frame)
-        if seen is None:
-            return None
-        reference = self._skin_before(clip, number)
-        if self._cut_from is not None and np.abs(seen.glance - self._cut_from).mean() > reference.CUT:
-            reference = SkinReference(4)
-        reference._glance = None
-        shift = reference.shift(seen)
-        seen.hints = self._retoucher.hints(seen.image)
-        return frame, seen, shift
+        scene, first = None, 0
+        if settings.picture:
+            scene, first = self._scenes.get((clip.key, number), lambda: self._scene(clip, number))
+            frame = grade_with(frame, clip.info, scene, number - first, settings)
+        if not (settings.skin or settings.teeth):
+            return frame, []
+        people = self._people_before(clip, number, 4, scene, first, settings)
+        seen = []
+        for person, view in people.match(self._retoucher.look_at(frame)):
+            if view is not None:
+                shift = person.reference.shift(view)
+                view.hints = self._retoucher.hints(view.image)
+                seen.append((view, shift))
+        return frame, seen
 
-    def skin_before(self, clip, number, fps):
-        """What the finished video would know about the person's skin by this frame."""
-        return self._engine.submit(self._skin_before, clip, number, fps).result()
+    def _scene(self, clip, number):
+        """(the scene around a frame, the frame it starts at)"""
+        times = clip.times
+        first = int(np.searchsorted(times, times[number] - self.BEFORE))
+        return study(clip.info, clip.moment(first), self.AFTER + times[number] - times[first]), first
 
-    def _skin_before(self, clip, number, fps=4):
+    def people_before(self, clip, number, fps, scene=None, first=0, settings=None):
+        """Who the finished video would know by this frame, and their usual skin tone."""
+        return self._engine.submit(self._people_before, clip, number, fps, scene, first,
+                                   settings).result()
+
+    def _people_before(self, clip, number, fps, scene, first, settings):
         """The finished video judges normal skin tone from the last two seconds, so do the same."""
         self._use(clip)
-        # Looking for the face in a few of those frames is enough, but every one is compared
+        # Looking for faces in a few of those frames is enough, but every one is compared
         # with the next, because a scene cut starts the judging over.
-        reference, now = SkinReference(fps), clip.seek(number)
-        start, before = max(0.0, now - 2), None
-        every = max(1, round(float(clip.info.fps) / 4))
-        if now > start:
-            for i, earlier in enumerate(read_small(clip.info, 1280, "", start, now - start)):
+        people, now = People(self._retoucher, fps), clip.seek(number)
+        start = int(np.searchsorted(clip.times, clip.times[number] - 2))
+        every, before = max(1, round(float(clip.info.fps) / 4)), None
+        if number > start:
+            moment = clip.moment(start)
+            for i, earlier in enumerate(read_small(clip.info, 1280, "", moment, now - moment)):
                 glance = self._retoucher.glance(earlier)
-                if before is not None and np.abs(glance - before).mean() > reference.CUT:
-                    reference = SkinReference(fps)
+                if before is not None and np.abs(glance - before).mean() > SkinReference.CUT:
+                    people = People(self._retoucher, fps)
                 before = glance
-                view = self._retoucher.look_at(earlier) if i % every == 0 else None
-                if view is not None:
-                    view.glance = 0  # cuts are already handled above
-                    for _ in range(max(1, round(fps / 4))):  # it stands for the skipped ones
-                        reference.shift(view)
-        self._cut_from = before
-        reference._glance = before
-        return reference
+                if i % every:
+                    continue
+                if scene is not None and start + i >= first:
+                    earlier = grade_with(earlier, clip.info, scene, start + i - first, settings)
+                for person, view in people.match(self._retoucher.look_at(earlier)):
+                    if view is not None:
+                        view.glance = 0  # cuts are already handled above
+                        for _ in range(max(1, round(fps / 4))):  # it stands for the skipped ones
+                            person.reference.shift(view)
+        if before is not None and np.abs(
+                self._retoucher.glance(self.frame(clip, number)) - before).mean() > SkinReference.CUT:
+            people = People(self._retoucher, fps)
+        people.begin()
+        return people

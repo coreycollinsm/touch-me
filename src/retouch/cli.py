@@ -24,7 +24,7 @@ class Progress:
         self.settled = self.start, 0
         self.live = sys.stdout.isatty()
 
-    def __call__(self, done: int, touched: int):
+    def __call__(self, done: float, touched: int):
         now = time.monotonic()
         if done <= 15:
             self.settled = now, done
@@ -89,13 +89,15 @@ def retouch_one(source: Path, folder: Path | None, settings):
 def main():
     parser = argparse.ArgumentParser(
         prog="touchme",
-        description="Natural-looking face retouching for video. Your original is never changed.")
+        description="Natural-looking color correction and face retouching for video. Your original is never changed.")
     parser.add_argument("--version", action="version", version="touchme 0.2.0")
     parser.add_argument("videos", nargs="*", type=Path, metavar="VIDEO",
                         help="leave this out to open the interface in your browser")
     parser.add_argument("-o", "--output", type=Path, metavar="FOLDER",
                         help="save somewhere other than next to the original")
     parser.add_argument("--no-teeth", action="store_true", help="leave teeth as they are")
+    parser.add_argument("--no-color", action="store_true",
+                        help="leave light and color as they are, and only retouch faces")
     parser.add_argument("--profile", metavar="NAME",
                         help="use saved settings (without this, your default profile)")
     args = parser.parse_args()
@@ -104,7 +106,7 @@ def main():
         if not shutil.which(tool):
             sys.exit("FFmpeg is missing. Run: brew install ffmpeg")
     if not args.videos:
-        if args.output or args.no_teeth or args.profile:
+        if args.output or args.no_teeth or args.no_color or args.profile:
             parser.error("these options need a video")
         from .server import serve
         log = quiet()
@@ -128,6 +130,8 @@ def main():
                  f"You have: {', '.join(profiles.names())}")
     if args.no_teeth:
         settings = settings.without_teeth()
+    if args.no_color:
+        settings = settings.without_color()
     if shutil.which("caffeinate"):  # keep the Mac awake until we finish
         subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
 

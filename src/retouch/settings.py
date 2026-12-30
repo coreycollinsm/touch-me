@@ -8,9 +8,13 @@ from pathlib import Path
 
 PROFILES = Path.home() / "Library" / "Application Support" / "touch-me" / "profiles.json"
 
-# Engine strength at 50 (the only look before 0.2.0) and at 100. 0 is always off.
-# The top ends were chosen on real footage: past these, skin turns flat and teeth turn blue.
+# Engine strength at 50 and at 100. 0 is always off. For skin and teeth, 50 is the only look
+# there was before 0.2.0. The top ends were chosen on real footage: past these, skin turns flat,
+# teeth turn blue and light turns harsh.
 RANGES = {
+    "light": (1.4, 2.2),
+    "color": (1.4, 2.2),
+    "pop": (1.4, 2.2),
     "redness": (0.55, 0.85),
     "blemishes": (0.8, 1.0),
     "evening": (0.6, 1.0),
@@ -23,6 +27,9 @@ RANGES = {
 class Settings:
     """Slider positions from 0 to 100. The defaults are the Natural profile."""
 
+    light: float = 50
+    color: float = 50
+    pop: float = 50
     redness: float = 25
     blemishes: float = 42
     evening: float = 37
@@ -43,6 +50,11 @@ class Settings:
         return middle + (top - middle) * (value - 50) / 50
 
     @property
+    def picture(self) -> bool:
+        """Is there anything to correct outside the face?"""
+        return bool(self.light or self.color or self.pop)
+
+    @property
     def skin(self) -> bool:
         return bool(self.redness or self.blemishes or self.evening)
 
@@ -52,6 +64,13 @@ class Settings:
 
     def without_teeth(self) -> "Settings":
         return replace(self, whitening=0, stains=0)
+
+    def without_color(self) -> "Settings":
+        return replace(self, **NO_PICTURE)
+
+
+# Profiles saved before 0.3.0 don't mention these, and should keep looking the way they did.
+NO_PICTURE = {"light": 0, "color": 0, "pop": 0}
 
 
 NATURAL = "Natural"
@@ -67,7 +86,7 @@ class Profiles:
         if path.exists():
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
-                self.saved = {self._name(n): Settings(**v) for n, v in data["profiles"].items()}
+                self.saved = {self._name(n): Settings(**{**NO_PICTURE, **v}) for n, v in data["profiles"].items()}
                 self.default = self.find(data["default"])
             except (ValueError, TypeError, KeyError, AttributeError) as error:
                 raise ValueError(f"The profiles file can't be read: {path}") from error

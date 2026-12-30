@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 const KNOBS = [
+  ["Picture", [["light", "Light"], ["color", "Color"], ["pop", "Subject pop"]]],
   ["Skin", [["redness", "Redness"], ["blemishes", "Blemishes"], ["evening", "Skin evening"]]],
   ["Teeth", [["whitening", "Whitening"], ["stains", "Stain evening"]]],
 ];
