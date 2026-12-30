@@ -1,6 +1,6 @@
 # touch-me 0.2.0: interface plan
 
-**Status:** Step 1, waiting for approval of the design. Work happens on the `gui` branch; `main` stays as released.
+**Status:** Step 1, design approved; step 2 is next. Work happens on the `gui` branch; `main` stays as released.
 
 ## Goal
 
@@ -11,7 +11,7 @@ Type `touchme` with no video and an interface opens in the browser. Add videos, 
 - **A local page in the browser**, not an app. An app window can come later and reuse the same page.
 - **Plain HTML, CSS and JavaScript** served by Python. No framework, no build step, no new downloads.
 - **Everything stays on the Mac.** The page is only reachable from this computer, and other websites can't control it.
-- **Originals are never changed.** Results are saved next to them, as now.
+- **Originals are never changed.** Results are saved next to them, or in an output folder the user picks. The choice is remembered.
 
 ## How it works for the user
 
@@ -37,9 +37,10 @@ Each slider runs 0 to 100. 0 is off and 50 is today's look. The top end gets tun
 
 ## Steps
 
-### 1. Clickable design (now)
+### 1. Clickable design
 - [x] The full interface with illustrated videos and pretend processing
-- [ ] **Pause: user reviews and approves the design**
+- [x] Output folder button, added after review
+- [x] **Pause: user reviews and approves the design**
 
 ### 2. Engine settings
 - [ ] One settings object passed through the engine in place of the fixed values
@@ -51,6 +52,7 @@ Each slider runs 0 to 100. 0 is off and 50 is today's look. The top end gets tun
 ### 3. Real videos and single-frame previews
 - [ ] `touchme` starts the local server and opens the page
 - [ ] Add videos through the normal Mac file picker (a browser hides where a dropped file lives)
+- [ ] Output folder through the normal Mac folder picker
 - [ ] Timeline and exact-frame stills made by Python, so both sides have matching color, including HDR
 - [ ] Single-frame preview that reads nearby frames first, so it matches the finished video
 - [ ] Reuse the face analysis when a slider moves

@@ -79,6 +79,6 @@ const Fake = (() => {
     c.fillStyle = "#e9e4da"; c.fillRect(w * .18, h * .6, w * .09, h * .17); c.beginPath(); c.lineWidth = h * .015; c.strokeStyle = "#e9e4da"; c.arc(w * .27, h * .68, h * .04, -1.4, 1.4); c.stroke();
   }
 
-  return { pool, draw, frameMs: 1400, clipMs: 4200, tweakMs: 350, videoMs: v => 3000 + v.dur * 220,
+  return { pool, draw, folder: "~/Movies/Retouched", frameMs: 1400, clipMs: 4200, tweakMs: 350, videoMs: v => 3000 + v.dur * 220,
     minutes: v => v.dur * v.fps / 4.7 / 60 };
 })();

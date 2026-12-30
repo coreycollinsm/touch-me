@@ -12,7 +12,7 @@ const S = {
   videos: [], sel: null, next: 0,
   profiles: [{ name: "Natural", builtin: true, v: all(50) }, { name: "Skin only", v: { ...all(50), whitening: 0, stains: 0 } }],
   def: "Natural", shared: { profile: "Natural", v: all(50) },
-  view: "side", zoom: 1, pan: [0, 0], wipe: .5, playing: false, running: null,
+  view: "side", zoom: 1, pan: [0, 0], wipe: .5, playing: false, running: null, folder: null,
 };
 const cur = () => S.videos.find(v => v.id === S.sel);
 const eff = v => (v && v.own) || S.shared;
@@ -72,6 +72,13 @@ function renderList() {
     return li;
   }));
 }
+
+function renderFolder() {
+  $("saveNote").textContent = S.folder ? `Results are saved in ${S.folder}` : "Results are saved next to each original.";
+  $("outReset").hidden = !S.folder; $("outPick").disabled = $("outReset").disabled = !!S.running;
+}
+$("outPick").onclick = () => { S.folder = Fake.folder; renderFolder(); toast("Output folder changed. The real version opens the Mac folder picker here."); };
+$("outReset").onclick = () => { S.folder = null; renderFolder(); $("outPick").focus(); };
 
 /* ---------- running the queue ---------- */
 function startRun() {
@@ -256,7 +263,7 @@ function seek(f) { const v = cur(); if (!v) return; S.playing = false; v.t = cla
 function render() {
   $("app").classList.toggle("none", !cur()); $("stage").classList.toggle("wipe-view", S.view === "wipe");
   document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === S.view));
-  renderList(); renderRun(); renderSettings(); renderMarks(); renderTime(); drawStrip();
+  renderList(); renderFolder(); renderRun(); renderSettings(); renderMarks(); renderTime(); drawStrip();
 }
 let then = performance.now();
 function loop(now) {
