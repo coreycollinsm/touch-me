@@ -10,6 +10,9 @@ stop() { printf '\n%s\n' "$1" >&2; exit 1; }
 
 [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] ||
     stop "touchme currently needs a Mac with Apple silicon (M1 or newer)."
+macos="$(sw_vers -productVersion)"
+[ "${macos%%.*}" -ge 15 ] ||
+    stop "touchme needs macOS 15 (Sequoia) or newer. This Mac has macOS $macos."
 case "$here" in *[:\"\$\`\\]*) stop "Please move this folder somewhere without : \" \$ \` or \\ in its path." ;; esac
 
 # 1. Helper programs

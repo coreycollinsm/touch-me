@@ -1,6 +1,6 @@
 # touch-me: build plan
 
-**Status:** Version 0.1.0 is built. This is the working plan it was made from, kept for reference. See the [README](README.md) for how to use it.
+**Status:** The first version (0.1.0) is built. This is the working plan it was made from, kept for reference. See the [README](README.md) for how to use it.
 
 ## Goal
 
