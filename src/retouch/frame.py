@@ -69,13 +69,13 @@ class SkinReference:
 
 
 class FrameRetoucher:
-    def __init__(self, hlg, look="combined", settings=Settings()):
+    def __init__(self, hlg, look="combined", settings=Settings(), abpn=None):
         self.hlg = hlg
         self.look = look
         self.settings = settings
         self.exposure = EXPOSURE if hlg else 1.0
         self.finder = FaceFinder()
-        self.abpn = None if look == "simple" else Abpn()
+        self.abpn = None if look == "simple" else abpn or Abpn()
 
     def look_at(self, frame):
         """Find the face and skin. Returns a View, or None when no facial skin is visible."""

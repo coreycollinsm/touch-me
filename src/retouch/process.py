@@ -12,6 +12,7 @@ from .frame import FrameRetoucher, SkinReference
 from .output import output_path
 from .problem import Problem
 from .settings import Settings
+from .skin import Abpn
 from .track import Tracker
 from .video import VideoInfo, VideoWriter, finish, open_video, read_frames
 
@@ -21,10 +22,11 @@ WORKERS = 3  # frames analyzed at once; each frame in progress holds about 50 MB
 def corrected(info: VideoInfo, frames, settings: Settings, render, reference=None):
     """Yield (was it retouched, render(retoucher, frame, correction or None)) for each frame."""
     local = threading.local()
+    abpn = Abpn()  # safe to share, and each copy would take over 800 MB
 
     def retoucher():
         if not hasattr(local, "retoucher"):
-            local.retoucher = FrameRetoucher(info.is_hlg, settings=settings)
+            local.retoucher = FrameRetoucher(info.is_hlg, settings=settings, abpn=abpn)
         return local.retoucher
 
     def look_at(frame):

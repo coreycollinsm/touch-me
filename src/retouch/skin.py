@@ -85,12 +85,15 @@ def correct(preview, skin, face, blemish=None, base=None, redness=0.55, spots=0.
     return gain_between(preview, after, skin)
 
 
-def _session(name):
+def _session(name, keep=False):
+    """`keep` saves the version prepared for this Mac, for models that take long to prepare."""
     # Same results on the Mac's GPU as on the CPU, about four times faster.
     providers = ["CPUExecutionProvider"]
     if "CoreMLExecutionProvider" in ort.get_available_providers():
-        providers.insert(0, ("CoreMLExecutionProvider",
-                             {"ModelFormat": "MLProgram", "MLComputeUnits": "CPUAndGPU"}))
+        options = {"ModelFormat": "MLProgram", "MLComputeUnits": "CPUAndGPU"}
+        if keep:
+            options["ModelCacheDirectory"] = str(MODELS / "prepared")
+        providers.insert(0, ("CoreMLExecutionProvider", options))
     return ort.InferenceSession(str(MODELS / name), providers=providers)
 
 
