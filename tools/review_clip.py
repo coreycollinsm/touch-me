@@ -36,7 +36,7 @@ for frame in read_frames(video, start, seconds):
     lap("read")
     found = retoucher.analyze(frame)
     lap("analyze")
-    steady = tracker.smooth(found)
+    steady = tracker.step(frame, found)
     lap("track")
     done = frame if steady is None else retoucher.apply(frame, steady.crop, steady.gain)
     lap("apply")

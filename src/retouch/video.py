@@ -2,11 +2,14 @@
 
 import json
 import subprocess
+import sys
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
+
+from .spatial import repair
 
 
 @dataclass(frozen=True)
@@ -24,6 +27,7 @@ class VideoInfo:
     matrix: str
     color_range: str
     audio: tuple[str, ...]
+    mbps: float
 
     @property
     def is_hlg(self) -> bool:
@@ -62,6 +66,7 @@ def probe(path: str | Path) -> VideoInfo:
         matrix=video.get("color_space", "unknown"),
         color_range=video.get("color_range", "unknown"),
         audio=tuple(s["codec_name"] for s in data["streams"] if s["codec_type"] == "audio"),
+        mbps=float(video.get("bit_rate") or data["format"].get("bit_rate") or 40e6) / 1e6,
     )
 
 
@@ -110,7 +115,8 @@ class VideoWriter:
             ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb48le",
              "-s", f"{width}x{height}", "-r", str(fps), "-i", "-",
              "-vf", f"scale=out_color_matrix={matrix}:out_range=tv,format=p010le,{labels}",
-             "-c:v", "hevc_videotoolbox", "-profile:v", "main10", "-b:v", f"{mbps}M",
+             # No reordered frames, so exact timestamps can be put back afterwards.
+             "-c:v", "hevc_videotoolbox", "-profile:v", "main10", "-b:v", f"{mbps}M", "-bf", "0",
              "-tag:v", "hvc1", str(path)],
             stdin=subprocess.PIPE)
 
@@ -121,3 +127,46 @@ class VideoWriter:
         self._process.stdin.close()
         if self._process.wait():
             raise RuntimeError("FFmpeg could not save the video")
+
+    def abort(self):
+        self._process.kill()
+        self._process.wait()
+
+
+def timestamps(info: VideoInfo) -> tuple[list[int], Fraction]:
+    """Display time of every frame, and the unit those times are in."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "packet=pts,flags:stream=time_base", "-of", "json", str(info.path)],
+        check=True, capture_output=True, text=True).stdout
+    data = json.loads(out)
+    shown = [p["pts"] for p in data["packets"] if "D" not in p["flags"]]
+    unit = Fraction(data["streams"][0]["time_base"])
+    if unit.numerator != 1:
+        raise ValueError(f"Unusual time unit {unit} in {info.path}")
+    return sorted(shown), unit
+
+
+def finish(info: VideoInfo, encoded: Path, output: Path):
+    """Put the original frame times back and copy the original audio across untouched."""
+    times, unit = timestamps(info)
+    timed = encoded.with_name("timed.mov")
+    # In its own process: PyAV and OpenCV each bundle FFmpeg and shouldn't be loaded together.
+    subprocess.run([sys.executable, "-m", "retouch.retime", str(encoded), str(timed)],
+                   input=json.dumps({"times": times, "unit": unit.denominator}),
+                   text=True, check=True)
+    _combine(info, timed, output, "1:a?")
+    if not repair(info.path, output):
+        _combine(info, timed, output, "1:a:0?")  # keep just the main audio
+
+
+def _combine(info: VideoInfo, timed: Path, output: Path, audio: str):
+    # Capture date and camera are kept. The GPS location is left out on purpose.
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-i", str(timed), "-i", str(info.path),
+         "-map", "0:v:0", "-map", audio, "-c", "copy", "-map_metadata", "1",
+         "-metadata", "com.apple.quicktime.location.ISO6709=",
+         "-metadata", "com.apple.quicktime.location.accuracy.horizontal=",
+         "-metadata", "location=", "-metadata", "location-eng=",
+         "-movflags", "use_metadata_tags", "-tag:v", "hvc1", "-f", "mov", str(output)],
+        check=True)

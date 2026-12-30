@@ -86,14 +86,14 @@ Also pause if something needs an account, a payment, or a change to the ground r
 
 ## Phase 3: The full sample
 
-- [ ] Process frames as a stream, so memory use stays flat and frames are not all saved to disk
-- [ ] Save as 10-bit HEVC, keeping HDR color, orientation, resolution and frame timing
-- [ ] Copy the main audio across unchanged; keep spatial audio if FFmpeg supports it, otherwise note the loss
-- [ ] No face in the frame, or head turned away: skip all the heavy work and pass the frame through untouched (this also makes those stretches much faster)
-- [ ] Fade the correction out and back in around those stretches, so it never snaps on or off
-- [ ] Bridge very short misses (a few frames) by carrying the correction along with the motion
-- [ ] Test this with a clip that has a stretch with no visible face
-- [ ] Check the output: frame count, duration, color tags, audio sync, memory use
+- [x] Process frames as a stream, so memory use stays flat and frames are not all saved to disk
+- [x] Save as 10-bit HEVC, keeping HDR color, orientation, resolution and frame timing
+- [x] Copy the main audio across unchanged; keep spatial audio if FFmpeg supports it, otherwise note the loss
+- [x] No face in the frame, or head turned away: skip all the heavy work and pass the frame through untouched (this also makes those stretches much faster)
+- [x] Fade the correction out and back in around those stretches, so it never snaps on or off
+- [x] Bridge very short misses (a few frames) by carrying the correction along with the motion
+- [x] Test this with a clip that has a stretch with no visible face
+- [x] Check the output: frame count, duration, color tags, audio sync, memory use
 
 **Done when:** the full 9-second clip plays correctly in QuickTime and matches the original apart from the skin.
 **Safe stop 3:** a finished retouched version of the sample.
@@ -133,6 +133,6 @@ Also pause if something needs an account, a payment, or a change to the ground r
 |---|---|---|
 | 0. Setup | Done | Python 3.12, FFmpeg 9.1. Sample is 549 frames, 10-bit HLG with Dolby Vision 8.4 metadata |
 | 1. One frame | Approved (combined look) | ABPN is Apache 2.0, no login, runs locally. Three looks built: simple, ABPN, combined (recommended). Spot removal is face only, so neck moles stay; a pinkish mole on the face could still be mistaken for a pimple |
-| 2. One second | Awaiting review | Tested on 4.4-5.4s plus two half-second sections. Tracking cuts correction flicker from about 0.30% to 0.10% per frame; sliding stays within 1.3 px at 4K. Speed about 2.4 frames per second before saving. Scene-cut reset and no-face frames tested |
-| 3. Full sample | Not started | |
+| 2. One second | Approved | Tested on 4.4-5.4s plus two half-second sections. Tracking cuts correction flicker from about 0.30% to 0.10% per frame; sliding stays within 1.3 px at 4K. Speed about 2.4 frames per second before saving. Scene-cut reset and no-face frames tested |
+| 3. Full sample | Awaiting review | 549 frames in 114 s (4.8 per second), 3.5 GB peak memory. Frame times and both audio tracks identical to the original. HLG HDR kept; Dolby Vision data and GPS location are not carried over. No-face frames skipped with fades, tested on a made-up clip where the face slides out of view |
 | 4. Command | Not started | |

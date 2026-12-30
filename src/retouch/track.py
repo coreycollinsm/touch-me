@@ -4,6 +4,8 @@ Each frame gets a fresh correction map, but it is blended with the previous map 
 moving that map along with the skin. Real blemishes persist and random flicker averages out.
 """
 
+from dataclasses import replace
+
 import cv2
 import numpy as np
 
@@ -12,6 +14,8 @@ from .frame import Analysis, FrameRetoucher
 
 FLOW = 512
 MEMORY = 0.12  # seconds over which corrections are averaged
+HOLD = 0.1  # seconds to keep full strength when the face is briefly missed
+FADE = 0.3  # seconds to fade out after that, and to fade in when a face appears
 CUT = 0.12  # average mismatch after motion tracking that means a new shot
 
 
@@ -47,34 +51,76 @@ class Motion:
 
 
 class Tracker:
-    """Feed frames in order; get a steady Analysis for each."""
+    """Feed frames in order; get a steady Analysis for each, or None to leave it alone."""
 
     def __init__(self, retoucher: FrameRetoucher, fps: float):
         self.retoucher = retoucher
         self.keep = float(np.exp(-1 / (fps * MEMORY)))
+        self.hold = HOLD * fps
+        self.fade = 1 / max(FADE * fps, 1)
         self.motion = Motion()
         self.resets = 0
+        self.strength = 1.0  # a video that opens on a face starts fully corrected
         self.reset()
 
     def reset(self):
-        self._gray = self._gain = None
+        self._gray = self._last = None
+        self._missed = 0
 
-    def step(self, frame) -> Analysis | None:
-        return self.smooth(self.retoucher.analyze(frame))
-
-    def smooth(self, found: Analysis | None) -> Analysis | None:
-        if found is None:
-            self.reset()
+    def _follow(self, image, gray, skin):
+        """The previous correction moved onto this frame, or None after a scene cut."""
+        where, trust, off = self.motion.between(self._gray, gray)
+        small = cv2.resize(skin, (FLOW, FLOW))
+        if (off * small).sum() / max(small.sum(), 1) > CUT:
+            self.resets += 1
             return None
+        return cv2.remap(self._last.gain, where, None, cv2.INTER_CUBIC), trust, where
+
+    def step(self, frame, found: Analysis | None) -> Analysis | None:
+        steady = self.smooth(found) if found is not None else self._carry(frame)
+        if steady is None or self.strength <= 0:
+            return None
+        return replace(steady, gain=steady.gain * self.strength)
+
+    def smooth(self, found: Analysis) -> Analysis:
         gray, gain = _gray(found.image), found.gain
-        if self._gray is not None:
-            where, trust, off = self.motion.between(self._gray, gray)
-            skin = cv2.resize(found.skin, (FLOW, FLOW))
-            if (off * skin).sum() / max(skin.sum(), 1) > CUT:
-                self.resets += 1
+        self._missed = 0
+        if self._last is None:
+            self.strength = min(1.0, self.strength + self.fade)
+        else:
+            followed = self._follow(found.image, gray, found.skin)
+            if followed is None:
+                self.strength = 1.0
             else:
-                moved = cv2.remap(self._gain, where, None, cv2.INTER_CUBIC)
+                moved, trust, _ = followed
                 weight = (self.keep * trust)[..., None]
                 gain = weight * moved + (1 - weight) * gain
-        self._gray, self._gain = gray, gain
-        return Analysis(found.crop, found.image, gain, found.skin)
+                self.strength = min(1.0, self.strength + self.fade)
+        self._gray, self._last = gray, replace(found, gain=gain)
+        return self._last
+
+    def _carry(self, frame) -> Analysis | None:
+        """No face found: move the last correction along while it fades out."""
+        if self._last is None:
+            self.strength = 0.0
+            return None
+        self._missed += 1
+        if self._missed > self.hold:
+            self.strength -= self.fade
+        if self.strength <= 0:
+            self.strength = 0.0
+            self.reset()
+            return None
+        crop = self._last.crop
+        half = cv2.resize(frame, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+        image = self.retoucher.view(half, crop, 2)
+        gray = _gray(image)
+        followed = self._follow(image, gray, self._last.skin)
+        if followed is None:
+            self.strength = 0.0
+            self.reset()
+            return None
+        gain, trust, where = followed
+        skin = cv2.remap(self._last.skin, where, None, cv2.INTER_LINEAR)
+        self._gray, self._last = gray, Analysis(crop, image, gain * trust[..., None], skin)
+        return self._last
