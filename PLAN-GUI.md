@@ -21,17 +21,17 @@ Type `touchme` with no video and an interface opens in the browser. Add videos, 
 
 **Settings:** every video uses the shared settings unless it is switched to its own. A video's own settings can be applied to all. Settings cover the whole video.
 
-| Slider | Engine control | Today's value |
-|---|---|---|
-| Redness | `correct(redness=)` | 0.55 |
-| Blemishes | `correct(spots=)` | 0.8 |
-| Skin evening | `Abpn.gain(strength=)` | 0.6 |
-| Teeth whitening | `clean_teeth(whiten=)` | 0.42 |
-| Stain evening | `clean_teeth(even=)` | 0.7 |
+| Slider | Engine control | Value at 50 (0.1.1) | Natural |
+|---|---|---|---|
+| Redness | `correct(redness=)` | 0.55 | 25 |
+| Blemishes | `correct(spots=)` | 0.8 | 42 |
+| Skin evening | `Abpn.gain(strength=)` | 0.6 | 37 |
+| Teeth whitening | `clean_teeth(whiten=)` | 0.42 | 50 |
+| Stain evening | `clean_teeth(even=)` | 0.7 | 50 |
 
-Each slider runs 0 to 100. 0 is off and 50 is today's look. The top end gets tuned on real footage so it stays believable.
+Each slider runs 0 to 100. 0 is off and 50 is the look of 0.1.1. The top end was tuned on real footage so it stays believable.
 
-**Profiles:** "Natural" is built in, holds today's look and can't be changed. Users can save, update and delete their own, and choose which one new sessions start with.
+**Profiles:** "Natural" is built in and can't be changed. Its skin settings are gentler than 0.1.1, chosen by the user on real footage. Users can save, update and delete their own, and choose which one new sessions start with.
 
 **Queue:** videos run one after another, because one already uses most of the Mac's power. Settings lock and previews pause while the queue runs. One failed video doesn't stop the rest.
 
@@ -44,7 +44,7 @@ Each slider runs 0 to 100. 0 is off and 50 is today's look. The top end gets tun
 
 ### 2. Engine settings
 - [x] One settings object passed through the engine in place of the fixed values
-- [x] Check that Natural gives exactly the same result as 0.1.1 (identical frames on an illustrated face)
+- [x] Check that every slider at 50 gives the same result as 0.1.1 (identical frames on an illustrated face)
 - [x] Tune the top end of each slider on real footage
 - [x] Profiles saved in `~/Library/Application Support/touch-me`
 - [x] `touchme video.mov --profile NAME`; without it, the default profile is used
@@ -66,6 +66,7 @@ Each slider runs 0 to 100. 0 is off and 50 is today's look. The top end gets tun
 
 ### 5. Release 0.2.0
 - [ ] Test Safari and Chrome, and a clean install from the zip
+- [ ] Say in the release notes that the default skin look is gentler than 0.1.1
 - [ ] README: how to use the interface step by step, with screenshots of adding videos, previewing, adjusting settings and running the queue. Screenshots use an illustrated or licensed face, never the user's footage
 - [ ] Let the README screenshots past `.gitignore`, which blocks all images
 - [ ] Update the version number and the README's command list

@@ -8,7 +8,7 @@ from pathlib import Path
 
 PROFILES = Path.home() / "Library" / "Application Support" / "touch-me" / "profiles.json"
 
-# Engine strength at 50 (the built-in look) and at 100. 0 is always off.
+# Engine strength at 50 (the only look before 0.2.0) and at 100. 0 is always off.
 # The top ends were chosen on real footage: past these, skin turns flat and teeth turn blue.
 RANGES = {
     "redness": (0.55, 0.85),
@@ -21,11 +21,11 @@ RANGES = {
 
 @dataclass(frozen=True)
 class Settings:
-    """Slider positions from 0 to 100."""
+    """Slider positions from 0 to 100. The defaults are the Natural profile."""
 
-    redness: float = 50
-    blemishes: float = 50
-    evening: float = 50
+    redness: float = 25
+    blemishes: float = 42
+    evening: float = 37
     whitening: float = 50
     stains: float = 50
 

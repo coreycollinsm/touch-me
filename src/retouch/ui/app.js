@@ -40,7 +40,7 @@ class Pictures extends Map {
 const originals = new Pictures(), looks = new Pictures();
 const at = v => `${v.id}/${v.f}`;
 
-let loading = false, retouching = false, moved = 0;
+let busyUntil = 0, loading = false, retouching = false, moved = 0;
 /* Fetches whatever the current frame still needs, one thing at a time. */
 async function fill() {
   const v = cur(); if (!v || !v.n) return;
@@ -203,7 +203,13 @@ function preview() {
 function renderOver() {
   const v = cur(), o = $("over"); if (!v) return;
   const look = looks.get(at(v)), wanted = v.frames.has(v.f), state = v.broken ? "broken" : !v.n ? "opening" : wanted ? (look ? "" : "working") : v.noface.has(v.f) ? "noface" : "ask";
-  $("busy").hidden = !(wanted && look && look.key !== lookKey(v)); $("pvFrame").disabled = state !== "ask";
+  // Quick updates still show for a moment, so it's clear the picture followed the slider.
+  const now = performance.now(), behind = wanted && look && look.key !== lookKey(v);
+  if (behind) busyUntil = now + 350;
+  $("busy").hidden = !(state === "" && now < busyUntil); if (now < busyUntil) dirty = true;
+  $("pvFrame").hidden = state === ""; $("pvFrame").disabled = state !== "ask";
+  const live = state === "" ? "Live: the preview follows the sliders." : state === "working" ? "Making the preview." : "Preview a frame to see your changes live.";
+  if ($("live").textContent !== live) { $("live").textContent = live; $("live").classList.toggle("on", state === ""); }
   if (o.dataset.state === state) return; o.dataset.state = state;
   if (state === "ask") { o.innerHTML = `<button class="primary">Preview this frame</button>`; o.firstChild.onclick = preview; }
   else if (state === "working") o.innerHTML = `<span>Retouching this frame</span><progress></progress>`;

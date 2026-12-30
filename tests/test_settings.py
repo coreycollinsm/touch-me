@@ -3,9 +3,13 @@ import pytest
 from retouch.settings import NATURAL, RANGES, Profiles, Settings
 
 
-def test_natural_is_the_look_from_0_1():
-    natural = Settings()
-    assert {n: natural.strength(n) for n in RANGES} == {
+def test_natural():
+    assert Settings() == Settings(redness=25, blemishes=42, evening=37, whitening=50, stains=50)
+
+
+def test_all_at_50_is_the_look_from_0_1():
+    middle = Settings(**dict.fromkeys(RANGES, 50))
+    assert {n: middle.strength(n) for n in RANGES} == {
         "redness": 0.55, "blemishes": 0.8, "evening": 0.6, "whitening": 0.42, "stains": 0.7}
 
 
