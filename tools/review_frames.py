@@ -31,7 +31,7 @@ for seconds in sys.argv[3:]:
         found = retoucher.analyze(frame)
         if found is None:
             sys.exit(f"No face at {seconds}s")
-        crop, gain = found.crop, found.gain
+        crop, gain = found.crop, found.gain + found.teeth
         images[look.capitalize()] = retoucher.apply(frame, crop, gain)
     changed = (images["Combined"] != frame).any(axis=2)
     print(f"{seconds}s: {changed.mean():.1%} of the frame changed")

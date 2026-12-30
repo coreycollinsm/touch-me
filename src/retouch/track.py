@@ -14,6 +14,7 @@ from .frame import Analysis, FrameRetoucher
 
 FLOW = 512
 MEMORY = 0.12  # seconds over which corrections are averaged
+TEETH_MEMORY = 0.04  # shorter: lips move over teeth quickly when talking
 HOLD = 0.1  # seconds to keep full strength when the face is briefly missed
 FADE = 0.3  # seconds to fade out after that, and to fade in when a face appears
 CUT = 0.12  # average mismatch after motion tracking that means a new shot
@@ -56,6 +57,7 @@ class Tracker:
     def __init__(self, retoucher: FrameRetoucher, fps: float):
         self.retoucher = retoucher
         self.keep = float(np.exp(-1 / (fps * MEMORY)))
+        self.keep_teeth = float(np.exp(-1 / (fps * TEETH_MEMORY)))
         self.hold = HOLD * fps
         self.fade = 1 / max(FADE * fps, 1)
         self.motion = Motion()
@@ -80,10 +82,10 @@ class Tracker:
         steady = self.smooth(found) if found is not None else self._carry(frame)
         if steady is None or self.strength <= 0:
             return None
-        return replace(steady, gain=steady.gain * self.strength)
+        return replace(steady, gain=(steady.gain + steady.teeth) * self.strength)
 
     def smooth(self, found: Analysis) -> Analysis:
-        gray, gain = _gray(found.image), found.gain
+        gray, gain, teeth = _gray(found.image), found.gain, found.teeth
         self._missed = 0
         if self._last is None:
             self.strength = min(1.0, self.strength + self.fade)
@@ -92,11 +94,16 @@ class Tracker:
             if followed is None:
                 self.strength = 1.0
             else:
-                moved, trust, _ = followed
+                moved, trust, where = followed
                 weight = (self.keep * trust)[..., None]
                 gain = weight * moved + (1 - weight) * gain
+                weight = (self.keep_teeth * trust)[..., None]
+                moved = cv2.remap(self._last.teeth, where, None, cv2.INTER_LINEAR)
+                # Never reach past the teeth visible now, so lips aren't whitened.
+                visible = np.clip(cv2.dilate(found.tooth_mask, np.ones((3, 3))) * 2, 0, 1)
+                teeth = (weight * moved + (1 - weight) * teeth) * visible[..., None]
                 self.strength = min(1.0, self.strength + self.fade)
-        self._gray, self._last = gray, replace(found, gain=gain)
+        self._gray, self._last = gray, replace(found, gain=gain, teeth=teeth)
         return self._last
 
     def _carry(self, frame) -> Analysis | None:
@@ -122,5 +129,7 @@ class Tracker:
             return None
         gain, trust, where = followed
         skin = cv2.remap(self._last.skin, where, None, cv2.INTER_LINEAR)
-        self._gray, self._last = gray, Analysis(crop, image, gain * trust[..., None], skin)
+        teeth = cv2.remap(self._last.teeth, where, None, cv2.INTER_LINEAR) * trust[..., None] * 0.6
+        self._gray = gray
+        self._last = Analysis(crop, image, gain * trust[..., None], skin, teeth, self._last.tooth_mask)
         return self._last

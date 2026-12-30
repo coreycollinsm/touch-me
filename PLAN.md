@@ -23,7 +23,7 @@ The look is "good skin day," not "beauty filter": calm redness and fade blemishe
 ## Starting point
 
 - **Mac:** M5, 16 GB memory. FFmpeg and uv are not installed. System Python is 3.15, so the project will use 3.12.
-- **Sample:** `IMG_0093.MOV`, 9.15 seconds, 2160x3840 portrait, about 60 fps (about 550 frames), HEVC, HDR (BT.2020 HLG), stereo audio plus a spatial audio track.
+- **Sample:** `test_footage_001.MOV` (originally `IMG_0093.MOV`), 9.15 seconds, 2160x3840 portrait, about 60 fps (about 550 frames), HEVC, HDR (BT.2020 HLG), stereo audio plus a spatial audio track.
 - **Hard parts of the sample:** glasses, stubble, turned head, HDR color.
 - **Typical future input:** 4K at 30 fps.
 
@@ -98,6 +98,19 @@ Also pause if something needs an account, a payment, or a change to the ground r
 **Done when:** the full 9-second clip plays correctly in QuickTime and matches the original apart from the skin.
 **Safe stop 3:** a finished retouched version of the sample.
 
+## Phase 3b: Teeth
+
+Added at the user's request, tested on `test_footage_002.MOV` (talking, grinning, a hand over the mouth, head turn, camera pan; 4K, 30 fps).
+
+- [x] Find visible teeth inside the lips, leaving gums, tongue, lips and gaps alone
+- [x] Take out yellow, even out stains, brighten slightly; no change to tooth shape
+- [x] Keep it steady while talking, and off hands that cover the mouth
+
+**Safe stop 3b:** a finished retouched version of the second clip.
+
+**Still to check:** `test_footage_003.MOV` (different scene and lighting).
+**Known limit:** the correction fades out when the head turns to full profile, so redness shows there until the face comes back.
+
 ## Phase 4: The simple command
 
 - [ ] Wrap it all in `retouch video.mov`, with progress and time remaining
@@ -134,5 +147,6 @@ Also pause if something needs an account, a payment, or a change to the ground r
 | 0. Setup | Done | Python 3.12, FFmpeg 9.1. Sample is 549 frames, 10-bit HLG with Dolby Vision 8.4 metadata |
 | 1. One frame | Approved (combined look) | ABPN is Apache 2.0, no login, runs locally. Three looks built: simple, ABPN, combined (recommended). Spot removal is face only, so neck moles stay; a pinkish mole on the face could still be mistaken for a pimple |
 | 2. One second | Approved | Tested on 4.4-5.4s plus two half-second sections. Tracking cuts correction flicker from about 0.30% to 0.10% per frame; sliding stays within 1.3 px at 4K. Speed about 2.4 frames per second before saving. Scene-cut reset and no-face frames tested |
-| 3. Full sample | Awaiting review | 549 frames in 114 s (4.8 per second), 3.5 GB peak memory. Frame times and both audio tracks identical to the original. HLG HDR kept; Dolby Vision data and GPS location are not carried over. No-face frames skipped with fades, tested on a made-up clip where the face slides out of view |
+| 3. Full sample | Approved | 549 frames in 114 s (4.8 per second), 3.5 GB peak memory. Frame times and both audio tracks identical to the original. HLG HDR kept; Dolby Vision data and GPS location are not carried over. No-face frames skipped with fades, tested on a made-up clip where the face slides out of view |
+| 3b. Teeth | Awaiting review | 523 frames in 108 s. 51 frames with no face skipped. Frame times match the original |
 | 4. Command | Not started | |

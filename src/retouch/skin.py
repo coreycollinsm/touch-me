@@ -8,30 +8,30 @@ from .color import srgb_decode, srgb_encode
 from .face import MODELS, WORK
 
 
-def _blur(x, sigma):
+def blur(x, sigma):
     return cv2.GaussianBlur(x, (0, 0), sigma)
 
 
-def _masked_blur(x, mask, sigma):
+def masked_blur(x, mask, sigma):
     """Blur that only averages skin, so hair or glasses don't bleed in."""
-    weight = _blur(mask, sigma)
-    top = _blur(x * (mask if x.ndim == 2 else mask[..., None]), sigma)
+    weight = blur(mask, sigma)
+    top = blur(x * (mask if x.ndim == 2 else mask[..., None]), sigma)
     return top / np.maximum(weight if x.ndim == 2 else weight[..., None], 1e-3)
 
 
-def _gain(before, after, mask):
+def gain_between(before, after, mask):
     lin0, lin1 = srgb_decode(before), srgb_decode(np.clip(after, 0, 1))
     # The small offset keeps near-black pixels (stubble, creases) from swinging.
     log = np.log((lin1 + 0.01) / (lin0 + 0.01)) * mask[..., None]
-    return np.clip(_blur(log.astype(np.float32), 1.0), -1.3, 1.3)
+    return np.clip(blur(log.astype(np.float32), 1.0), -1.3, 1.3)
 
 
 def _protected(lab, local):
     """Small dark features that aren't red: stubble, brows, brown moles, freckles."""
-    diff = _blur(lab, 1.5) - local
+    diff = blur(lab, 1.5) - local
     dark = np.maximum(-diff[..., 0], 0)
     not_red = np.clip((0.75 - diff[..., 1] / np.maximum(dark, 1)) / 0.3, 0, 1)
-    return _blur((np.clip((dark - 3) / 3, 0, 1) * not_red).astype(np.float32), 1.5)
+    return blur((np.clip((dark - 3) / 3, 0, 1) * not_red).astype(np.float32), 1.5)
 
 
 def correct(preview, skin, face, blemish=None, base=None, redness=0.55, spots=0.8):
@@ -42,7 +42,7 @@ def correct(preview, skin, face, blemish=None, base=None, redness=0.55, spots=0.
     """
     lab = cv2.cvtColor(preview, cv2.COLOR_RGB2Lab)
     core = skin * (skin > 0.5)
-    keep = 1 - _protected(lab, _masked_blur(lab, core, 22))
+    keep = 1 - _protected(lab, masked_blur(lab, core, 22))
     out = lab
     if base is not None:
         eased = srgb_encode(srgb_decode(preview) * np.exp(base * keep[..., None]))
@@ -52,22 +52,22 @@ def correct(preview, skin, face, blemish=None, base=None, redness=0.55, spots=0.
     # Spots: redder than the skin around them. Fine ones only where the model agrees.
     scales = [(2.5, None)] if blemish is None else [(2.5, None), (1.0, blemish)]
     for sigma, where in scales:
-        local = _masked_blur(out, core, 22)
-        small = _blur(out, sigma)
+        local = masked_blur(out, core, 22)
+        small = blur(out, sigma)
         amount = np.clip((small[..., 1] - local[..., 1] - 1.5) / 4, 0, 1) * spots
         if where is not None:
             amount = amount * np.clip((where - 0.3) / 0.3, 0, 1)
-        amount = _blur((amount * keep * face).astype(np.float32), sigma)
+        amount = blur((amount * keep * face).astype(np.float32), sigma)
         out = out + (local - small) * amount[..., None]
 
     # Redness: pull areas redder than this person's calmer skin toward it.
-    a = _masked_blur(out[..., 1], core, 6)
+    a = masked_blur(out[..., 1], core, 6)
     calm = np.percentile(a[core > 0.5], 30) if (core > 0.5).any() else 0
     excess = np.maximum(a - calm, 0) * redness
     out[..., 1] -= excess
     out[..., 0] += excess * 0.25  # red skin is also slightly darker
     after = cv2.cvtColor(out.astype(np.float32), cv2.COLOR_Lab2RGB)
-    return _gain(preview, after, skin)
+    return gain_between(preview, after, skin)
 
 
 def _session(name):
@@ -99,4 +99,4 @@ class Abpn:
         blend = cv2.resize(blend, (WORK, WORK), interpolation=cv2.INTER_LINEAR)
         blend = (blend - 0.5) * strength + 0.5
         after = (1 - 2 * blend) * preview**2 + 2 * blend * preview
-        return _gain(preview, after, mask)
+        return gain_between(preview, after, mask)

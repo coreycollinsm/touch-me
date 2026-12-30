@@ -8,6 +8,7 @@ import numpy as np
 from .color import from_linear, to_linear, to_preview
 from .face import WORK, Crop, FaceFinder, crop_around
 from .skin import Abpn, correct
+from .teeth import clean_teeth
 
 EXPOSURE = 0.55  # HLG is exposed for bright displays; bring faces to normal levels
 LOOKS = ("simple", "abpn", "combined")
@@ -19,6 +20,8 @@ class Analysis:
     image: np.ndarray  # normal-color face crop, 0-1
     gain: np.ndarray  # log color gain per crop pixel
     skin: np.ndarray
+    teeth: np.ndarray  # log color gain for the teeth, kept apart from the skin's
+    tooth_mask: np.ndarray
 
 
 class FrameRetoucher:
@@ -43,7 +46,7 @@ class FrameRetoucher:
         to_crop = crop.warp()
         points = points @ to_crop[:, :2].T + to_crop[:, 2]
         skin, face = self.finder.skin_masks((image * 255).astype(np.uint8), points)
-        return Analysis(crop, image, self._gain(image, skin, face), skin)
+        return Analysis(crop, image, self._gain(image, skin, face), skin, *clean_teeth(image, points))
 
     def view(self, reduced, crop, factor):
         """Normal-color analysis crop, taken from a frame already shrunk by `factor`."""
