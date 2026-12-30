@@ -1,6 +1,6 @@
-# Video face retouching: plan
+# touch-me: build plan
 
-**Status:** In progress. See the progress log at the end.
+**Status:** Version 0.1.0 is built. This is the working plan it was made from, kept for reference. See the [README](README.md) for how to use it.
 
 ## Goal
 
@@ -126,7 +126,7 @@ Added at the user's request, tested on `test_footage_002.MOV` (talking, grinning
 
 ## Before publishing
 
-- [ ] Decide on a license for this code (suggested: Apache 2.0)
+- [x] License: Apache 2.0
 - [x] Use the GitHub relay email in the git history
 - [ ] Try the ZIP download from GitHub itself
 - [ ] Optional: host the converted models, so installing doesn't need the conversion step
@@ -158,4 +158,4 @@ Added at the user's request, tested on `test_footage_002.MOV` (talking, grinning
 | 2. One second | Approved | Tested on 4.4-5.4s plus two half-second sections. Tracking cuts correction flicker from about 0.30% to 0.10% per frame; sliding stays within 1.3 px at 4K. Speed about 2.4 frames per second before saving. Scene-cut reset and no-face frames tested |
 | 3. Full sample | Approved | 549 frames in 114 s (4.8 per second), 3.5 GB peak memory. Frame times and both audio tracks identical to the original. HLG HDR kept; Dolby Vision data and GPS location are not carried over. No-face frames skipped with fades, tested on a made-up clip where the face slides out of view |
 | 3b. Teeth | Approved | 523 frames in 116 s. 34 frames with no visible face skipped. Frame times match the original |
-| 4. Command | Awaiting review | `touchme` command and `install.sh`. Clean install tested in a throwaway home folder. Tested HDR, standard color, landscape and rotated clips, bad files, no face, and cancelling. The user will run `test_footage_003.MOV` themselves |
+| 4. Command | Approved | `touchme` command and `install.sh`. Clean install tested in a throwaway home folder. Tested HDR, standard color, landscape and rotated clips, bad files, no face, and cancelling. |

@@ -1,8 +1,11 @@
 [project]
-name = "retouch"
+name = "touch-me"
 version = "0.1.0"
 description = "Local, natural-looking face retouching for video"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "tools/abpn/LICENSE"]
+authors = [{ name = "Corey Collins" }]
 requires-python = ">=3.12"
 dependencies = [
     "av>=19.1.0",
@@ -23,3 +26,9 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.2.0",
 ]
+
+[project.urls]
+Repository = "https://github.com/coreycollinsm/touch-me"
+
+[tool.uv.build-backend]
+module-name = "retouch"

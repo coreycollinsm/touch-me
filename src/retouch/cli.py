@@ -125,6 +125,7 @@ def main():
     parser = argparse.ArgumentParser(
         prog="touchme",
         description="Natural-looking face retouching for video. Your original is never changed.")
+    parser.add_argument("--version", action="version", version="touchme 0.1.0")
     parser.add_argument("videos", nargs="+", type=Path, metavar="VIDEO")
     parser.add_argument("-o", "--output", type=Path, metavar="FOLDER",
                         help="save somewhere other than next to the original")
