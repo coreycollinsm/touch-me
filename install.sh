@@ -33,13 +33,18 @@ say "Installing libraries..."
 uv sync --frozen --no-dev
 
 # 3. AI models, also kept inside this folder
-faces="" subject=""
+faces="" subject="" speech=""
 [ -f models/abpn_retouch.onnx ] && [ -f models/abpn_blemish.onnx ] &&
     [ -f models/face_landmarker.task ] && [ -f models/selfie_multiclass.tflite ] || faces=faces
 [ -f models/subject.onnx ] || subject=subject
+for file in config.json vocab.txt decoder_joint-model.int8.onnx encoder-model.int8.onnx; do
+    [ -f "models/speech/$file" ] || speech=speech
+done
+if [ -n "$faces$subject$speech" ]; then
+    say "Downloading AI models (up to 1.2 GB, one time only)..."
+    sh tools/download_models.sh $faces $subject $speech
+fi
 if [ -n "$faces$subject" ]; then
-    say "Downloading AI models (up to 500 MB, one time only)..."
-    sh tools/download_models.sh $faces $subject
     say "Converting AI models. This downloads some tools first, and can take a few minutes..."
     # These exact versions are known to work together. They aren't kept in this folder.
     set -- --no-project --isolated --python 3.12 --with torch==2.16.0 --with onnx==1.24.0 \
@@ -48,8 +53,8 @@ if [ -n "$faces$subject" ]; then
     [ -z "$subject" ] || uv run "$@" --with torchvision==0.29.2 --with timm==1.0.32 \
         --with einops==0.8.2 --with kornia==0.10.0 --with transformers==5.27.1 \
         --with safetensors==0.8.0 python -W ignore tools/export_subject.py
-    rm -rf models/upstream
 fi
+[ -z "$faces$subject$speech" ] || rm -rf models/upstream
 say "Getting the models ready for this Mac (up to a minute the first time)..."
 PYTHONPATH=src uv run --frozen --no-dev python -c \
     "from retouch.subject import prepare; prepare()" 2>/dev/null ||
