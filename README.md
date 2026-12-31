@@ -138,6 +138,10 @@ On an M5 with 16 GB of memory, one minute of 4K video at 30 fps takes roughly 8 
 
 Delete this folder and the line ending in `# touchme` in `~/.zshrc` (or `~/.bash_profile`). Your profiles and caption corrections are in `~/Library/Application Support/touch-me`.
 
+## Development
+
+What's next, how the code is laid out and how releases are made: see [DEVELOPMENT.md](DEVELOPMENT.md).
+
 ## Author and license
 
 Built by Corey Collins. Licensed under [Apache 2.0](LICENSE).

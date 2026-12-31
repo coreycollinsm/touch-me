@@ -1,7 +1,7 @@
 [project]
 name = "touch-me"
 version = "0.4.0"
-description = "Local, natural-looking light, color and face retouching for video"
+description = "Local, natural-looking light, color, face retouching and captions for video"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "tools/abpn/LICENSE"]

@@ -1,6 +1,6 @@
 # touch-me: build plan
 
-**Status:** The first version (0.1.0) is built. This is the working plan it was made from, kept for reference. Later versions changed some of it: 0.2.0 added an interface, and 0.3.0 added light and color for the whole picture and retouching for every face. See the [README](README.md) for how to use it.
+**Status:** The first version (0.1.0) is built. This is the working plan it was made from, kept for reference. Later versions changed some of it: 0.2.0 added an interface, and 0.3.0 added light and color for the whole picture and retouching for every face, and 0.4.0 added captions. See the [README](README.md) for how to use it.
 
 ## Goal
 
