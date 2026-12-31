@@ -73,7 +73,9 @@ class SkinReference:
 
 
 class FrameRetoucher:
-    def __init__(self, hlg, look="combined", settings=Settings(), abpn=None):
+    def __init__(self, hlg, look="combined", settings=Settings(), abpn=None, shrink=2):
+        """`shrink` is how much smaller than the given frames faces are judged at."""
+        self.shrink = shrink
         self.hlg = hlg
         self.look = look
         self.settings = settings
@@ -84,17 +86,24 @@ class FrameRetoucher:
     def look_at(self, frame):
         """Find the faces and their skin. Returns a View for each; none without facial skin."""
         height, width = frame.shape[:2]
-        half = cv2.resize(frame, (width // 2, height // 2), interpolation=cv2.INTER_AREA)
-        quarter = cv2.resize(half, (width // 4, height // 4), interpolation=cv2.INTER_AREA)
+        half, by = self.shrunk(frame), 2 * self.shrink
+        quarter = cv2.resize(half, (width // by, height // by), interpolation=cv2.INTER_AREA)
         small = self._preview8(quarter)
         found, glance = self.finder.locate(small, width, height), _glance(small)
         crops = [crop for _, crop in found]
         return [self._view_of(half, points, crops, i, glance)
                 for i, (points, _) in enumerate(found)]
 
+    def shrunk(self, frame):
+        if self.shrink == 1:
+            return frame
+        height, width = frame.shape[:2]
+        return cv2.resize(frame, (width // self.shrink, height // self.shrink),
+                          interpolation=cv2.INTER_AREA)
+
     def _view_of(self, half, points, crops, which, glance):
         crop = crops[which]
-        image = self.view(half, crop, 2)
+        image = self.view(half, crop, self.shrink)
         if points is not None:
             to_crop = crop.warp()
             points = points @ to_crop[:, :2].T + to_crop[:, 2]
@@ -103,9 +112,6 @@ class FrameRetoucher:
             mine = ownership(crops, which)
             skin, face = skin * mine, face * mine
         return View(crop, image, skin, face, features, points, calm_level(image, skin), glance)
-
-    def glance(self, frame):
-        return _glance(self._preview8(cv2.resize(frame, (128, 128), interpolation=cv2.INTER_AREA)))
 
     def correct(self, seen, shift=0.0):
         """Work out the corrections for a View."""
@@ -172,6 +178,13 @@ class FrameRetoucher:
         changed = from_linear(to_linear(region, self.hlg) * cv2.exp(full), self.hlg)
         touched = np.abs(full).max(axis=2, keepdims=True) > 1e-3
         return (x0, y0, x1, y1), np.where(touched, changed, region)
+
+
+def glance(frame, hlg):
+    """The same tiny copy that a View has."""
+    small = cv2.resize(frame, (128, 128), interpolation=cv2.INTER_AREA)
+    view = to_preview(to_linear(small, hlg), EXPOSURE if hlg else 1.0)
+    return _glance((view * 255).astype(np.uint8))
 
 
 def _glance(small8):

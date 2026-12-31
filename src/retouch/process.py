@@ -18,7 +18,7 @@ from .grade import grade
 from .output import output_path
 from .people import People
 from .problem import Problem
-from .scene import Scene
+from .scene import LOOKS, Scene
 from .settings import Settings
 from .skin import Abpn
 from .subject import SubjectFinder
@@ -29,9 +29,10 @@ STUDY = 0.15  # the first pass, as a share of the whole job
 
 
 def study(info: VideoInfo, start: float = 0, seconds: float | None = None,
-          progress=lambda done: None) -> Scene:
+          progress=lambda done: None, looks: float = LOOKS,
+          see=lambda number, small: None) -> Scene:
     """The first pass. Its large model is out of memory again when this returns."""
-    return Scene(info, SubjectFinder(FaceFinder()._segment), start, seconds, progress)
+    return Scene(info, SubjectFinder(FaceFinder()._segment), start, seconds, progress, looks, see)
 
 
 def grade_with(frame, info, scene, number, settings: Settings):
@@ -51,14 +52,16 @@ def graded(info: VideoInfo, frames, scene: Scene, settings: Settings, first=0):
             yield waiting.popleft().result()
 
 
-def corrected(info: VideoInfo, frames, settings: Settings, render, people=None):
+def corrected(info: VideoInfo, frames, settings: Settings, render, people=None, abpn=None,
+              shrink=2):
     """Yield (was it retouched, render(retoucher, frame, [(crop, gain), ...])) for each frame."""
     local = threading.local()
-    abpn = Abpn()  # safe to share, and each copy would take over 800 MB
+    abpn = abpn or Abpn()  # safe to share, and each copy would take over 800 MB
 
     def retoucher():
         if not hasattr(local, "retoucher"):
-            local.retoucher = FrameRetoucher(info.is_hlg, settings=settings, abpn=abpn)
+            local.retoucher = FrameRetoucher(info.is_hlg, settings=settings, abpn=abpn,
+                                             shrink=shrink)
         return local.retoucher
 
     def look_at(frame):
@@ -67,7 +70,7 @@ def corrected(info: VideoInfo, frames, settings: Settings, render, people=None):
     def correct(seen, shift):
         return retoucher().correct(seen, shift)
 
-    main = FrameRetoucher(info.is_hlg, look="simple")  # for tracking and applying only
+    main = FrameRetoucher(info.is_hlg, look="simple", shrink=shrink)  # for tracking and applying only
     people = people or People(main, float(info.fps))
     with ThreadPoolExecutor(WORKERS) as analyzers, ThreadPoolExecutor(2) as appliers:
         looking, analyzing, applying = deque(), deque(), deque()

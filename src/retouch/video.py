@@ -1,7 +1,9 @@
 """Reading videos through FFmpeg."""
 
 import json
+import queue
 import subprocess
+import threading
 import sys
 from dataclasses import dataclass
 from fractions import Fraction
@@ -93,13 +95,48 @@ def _from(seconds: float):
     return ["-ss", str(seconds)] if seconds else []
 
 
+def ahead(frames, most=6):
+    """The same frames, with the next few read in the background while one is being used."""
+    ready, room, stop = queue.Queue(), threading.Semaphore(most), threading.Event()
+
+    def read():
+        try:
+            for frame in frames:
+                ready.put((frame, None))
+                room.acquire()
+                if stop.is_set():
+                    break
+            ready.put((None, None))
+        except BaseException as problem:
+            ready.put((None, problem))
+        finally:
+            frames.close()
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    try:
+        while True:
+            frame, problem = ready.get()
+            if problem:
+                raise problem
+            if frame is None:
+                return
+            room.release()
+            yield frame
+    finally:
+        stop.set()
+        room.release()
+        reader.join()
+
+
 def read_small(info: VideoInfo, longest: int, filters: str = "", start: float = 0,
                seconds: float | None = None, only_key: bool = False):
     """Yield shrunken frames, as 16-bit RGB in the video's own color space."""
     scale = min(1, longest / max(info.width, info.height))
     width, height = (max(2, round(x * scale / 2) * 2) for x in (info.width, info.height))
     process = subprocess.Popen(
-        ["ffmpeg", "-v", "error", *(["-skip_frame", "nokey"] if only_key else []),
+        ["ffmpeg", "-v", "error", "-hwaccel", "videotoolbox",
+         *(["-skip_frame", "nokey"] if only_key else []),
          *_from(start), *([] if seconds is None else ["-t", str(seconds)]),
          "-i", str(info.path), "-map", "0:v:0",
          "-vf", f"{filters + ',' if filters else ''}scale={width}:{height}:flags=area",

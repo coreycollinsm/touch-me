@@ -14,7 +14,7 @@ import numpy as np
 
 from .color import srgb_decode, to_linear, to_preview, to_screen
 from .frame import EXPOSURE
-from .video import VideoInfo, read_small
+from .video import VideoInfo, ahead, read_small
 
 SIZE = 1280  # longest side of the small copy
 LOOKS = 4  # times a second the subject is found; it is followed in between
@@ -110,15 +110,18 @@ class Scene:
     """The first pass over a video. Afterwards, `moment` works for any frame, in any order."""
 
     def __init__(self, info: VideoInfo, finder, start: float = 0, seconds: float | None = None,
-                 progress=lambda done: None):
+                 progress=lambda done: None, looks: float = LOOKS,
+                 see=lambda number, small: None):
+        """`see` is shown every small frame as it passes."""
         self.info, self.looks, self.cuts, self.frames = info, [], [], 0
         self._people = False  # seen in this shot so far
         self._local = threading.local()
-        gap = max(1, round(float(info.fps) / LOOKS))
-        frames = read_small(info, SIZE, "", start, seconds)
+        gap = max(1, round(float(info.fps) / looks))
+        frames = ahead(read_small(info, SIZE, "", start, seconds))
         before = last = None
         try:
             for number, small in enumerate(frames):
+                see(number, small)
                 gray = _gray(small)
                 tiny = cv2.resize(gray, (32, 32), interpolation=cv2.INTER_AREA).astype(np.float32)
                 if before is not None and np.abs(tiny - before).mean() / 255 > CUT:

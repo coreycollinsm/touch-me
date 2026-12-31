@@ -145,8 +145,7 @@ class Tracker:
             self.reset()
             return None
         crop = self._last.crop
-        half = cv2.resize(frame, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
-        image = self.retoucher.view(half, crop, 2)
+        image = self.retoucher.view(self.retoucher.shrunk(frame), crop, self.retoucher.shrink)
         gray = _gray(image)
         followed = self._follow(crop, gray, self._last.skin)
         if followed is None:

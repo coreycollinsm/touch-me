@@ -12,9 +12,9 @@ import numpy as np
 from .color import to_screen
 from .face import Crop
 from .preview import Clip, Previewer
-from .process import corrected, graded, study
+from .process import corrected, graded
 from .settings import Settings
-from .video import read_frames
+from .video import read_frames, read_small
 
 LONGEST = 1280  # size of each side while playing; stills stay full size
 SECONDS = 2
@@ -81,7 +81,10 @@ class Player:
         first = min(number, len(clip.times) - wanted)
         lead = min(first, round(0.4 * fps))  # lets the motion smoothing settle in
         width, height = shown_size(info)
-        scale = width / info.width
+        # Faces are judged at half size anyway, and the preview is shown smaller still.
+        longest = max(info.width, info.height)
+        half = longest / 2 >= LONGEST
+        scale = width / info.width * (2 if half else 1)
 
         originals = deque()
 
@@ -106,24 +109,27 @@ class Player:
              "-s", f"{width * 2}x{height}", "-r", str(info.fps), "-i", "-", "-vf", _LABELS,
              *_CODEC, "-b:v", "24M", "-g", "5", "-movflags", "+faststart", str(path)],
             stdin=subprocess.PIPE, start_new_session=True)
-        steps = [read_frames(info, clip.moment(first - lead))]
+        begin = first - lead
+        steps = [read_small(info, longest // 2, "", clip.moment(begin)) if half
+                 else read_frames(info, clip.moment(begin))]
         total, touched = lead + wanted, settings.picture
         try:
-            scene, begin = None, first - lead
+            scene = None
             if settings.picture:
                 # As in the finished video, light changes are known a little ahead.
                 early = int(np.searchsorted(clip.times, clip.times[begin] - preview.BEFORE))
                 length = clip.times[begin] - clip.times[early] + total / fps + preview.AFTER
                 around = length * fps
-                scene = study(info, clip.moment(early), length,
-                              lambda n: progress(0.2 * min(1, n / around)))
+                scene = preview.study(clip, early, begin, length, preview.LOOKS,
+                                      lambda n: progress(0.2 * min(1, n / around)))
             steps.append(remember(islice(steps[-1], total)))
             if scene:
                 steps.append(graded(info, steps[-1], scene, settings, begin - early))
             if settings.skin or settings.teeth:
                 people = preview.people_before(clip, begin, fps, scene, early if scene else 0,
                                                settings)
-                steps.append(corrected(info, steps[-1], settings, render, people))
+                steps.append(corrected(info, steps[-1], settings, render, people,
+                                       preview.abpn(), 1 if half else 2))
             else:
                 steps.append((False, cv2.resize(f, (width, height), interpolation=cv2.INTER_AREA))
                              for f in steps[-1])

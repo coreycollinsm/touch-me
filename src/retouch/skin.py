@@ -11,7 +11,16 @@ LIMIT = 2.2  # largest log gain; only small, strong red spots come near it
 
 
 def blur(x, sigma):
-    return cv2.GaussianBlur(x, (0, 0), sigma)
+    by = 4 if sigma >= 12 else 2 if sigma >= 5 else 1
+    height, width = x.shape[:2]
+    if by == 1 or height % by or width % by:
+        return cv2.GaussianBlur(x, (0, 0), sigma)
+    # A wide blur leaves no fine detail, so a smaller copy gives the same result far sooner.
+    # Shrinking and enlarging blur a little too, which is taken off.
+    small = cv2.resize(x, (width // by, height // by), interpolation=cv2.INTER_AREA)
+    rest = np.sqrt(sigma**2 - (by**2 - 1) / 12 - by**2 / 6) / by
+    return cv2.resize(cv2.GaussianBlur(small, (0, 0), rest), (width, height),
+                      interpolation=cv2.INTER_LINEAR)
 
 
 def masked_blur(x, mask, sigma):

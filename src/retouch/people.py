@@ -5,6 +5,7 @@ import numpy as np
 from .frame import SkinReference
 from .track import Tracker
 
+SAME = 0.8  # how far a face can be from where it was, in face sizes
 FORGET = 5  # seconds after which someone who left counts as new
 
 
@@ -17,7 +18,7 @@ class Person:
         self.missed = 0
 
 
-def _apart(a, b):
+def apart(a, b):
     """Distance between two face crops, in face sizes. Infinite if the sizes don't match."""
     small, large = sorted((a.size, b.size))
     if small < 0.4 * large:
@@ -40,10 +41,10 @@ class People:
     def match(self, views):
         """For one frame's Views, in order: (person, their View or None) for everyone known."""
         everyone, pairs = self._everyone, {}
-        options = sorted((_apart(p.crop, v.crop), i, j) for i, p in enumerate(everyone)
+        options = sorted((apart(p.crop, v.crop), i, j) for i, p in enumerate(everyone)
                          for j, v in enumerate(views))
-        for apart, i, j in options:
-            if apart < 0.8 and i not in pairs and j not in pairs.values():
+        for gap, i, j in options:
+            if gap < SAME and i not in pairs and j not in pairs.values():
                 pairs[i] = j
         if len(everyone) == len(views) == 1:
             pairs = {0: 0}
