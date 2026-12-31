@@ -27,8 +27,8 @@ RANGES = {
 class Settings:
     """Slider positions from 0 to 100. The defaults are the Natural profile."""
 
-    light: float = 50
-    color: float = 50
+    light: float = 24
+    color: float = 39
     pop: float = 50
     redness: float = 25
     blemishes: float = 42

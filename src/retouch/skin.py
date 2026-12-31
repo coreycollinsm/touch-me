@@ -6,6 +6,7 @@ import onnxruntime as ort
 
 from .color import srgb_decode, srgb_encode
 from .face import MODELS, WORK
+from .problem import Problem
 
 LIMIT = 2.2  # largest log gain; only small, strong red spots come near it
 
@@ -96,6 +97,8 @@ def correct(preview, skin, face, blemish=None, base=None, redness=0.55, spots=0.
 
 def _session(name, keep=False):
     """`keep` saves the version prepared for this Mac, for models that take long to prepare."""
+    if not (MODELS / name).exists():
+        raise Problem("Some AI models are missing. Run install.sh again to get them.")
     # Same results on the Mac's GPU as on the CPU, about four times faster.
     providers = ["CPUExecutionProvider"]
     if "CoreMLExecutionProvider" in ort.get_available_providers():

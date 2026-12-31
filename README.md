@@ -1,6 +1,6 @@
 # touch-me
 
-Natural-looking face retouching for video. It calms redness, fades blemishes and cleans up teeth, while keeping pores, stubble and face shape. Everything runs on your Mac: no account, no uploads.
+Natural-looking light, color and face retouching for video. It balances the picture, helps people stand out a little, calms redness, fades blemishes and cleans up teeth, while keeping pores, stubble and face shape. Everything runs on your Mac: no account, no uploads.
 
 ![The touch-me interface, comparing an original frame with its retouched version](docs/3-adjust.png)
 
@@ -12,12 +12,12 @@ Type `touchme` to open the interface, or `touchme video.mov` to retouch a video 
 |---|---|---|
 | Mac | Apple silicon (M1 or newer) | M5 or similar |
 | macOS | 15 (Sequoia) | Latest version |
-| Memory | 8 GB | 16 GB |
+| Memory | 8 GB (slow with 4K) | 16 GB |
 | Free space | 5 GB, plus room for your videos | 10 GB or more |
 
 You also need [Homebrew](https://brew.sh), and an internet connection for the install. After that it works offline.
 
-It has only been tested on an M5 with 16 GB of memory, where previewing and retouching a 4K clip in the interface used about 4.2 GB of memory at its peak, not counting the browser. The minimums are based on that and on what the libraries support. Older Macs should work, but more slowly. Intel Macs and Windows aren't supported.
+It has only been tested on an M5 with 16 GB of memory, where 4K clips used up to 6 GB of memory, not counting the browser. The minimums are estimates based on that and on what the libraries support. Older Macs should work, but more slowly. Intel Macs and Windows aren't supported.
 
 ## Install
 
@@ -28,7 +28,7 @@ It has only been tested on an M5 with 16 GB of memory, where previewing and reto
 
 If FFmpeg or uv (which manages the Python libraries) is missing, the installer offers to add it with Homebrew.
 
-It then downloads about 300 MB of AI models plus the libraries it needs. Those stay in this folder, apart from uv, FFmpeg, Python and uv's download cache. It also adds one line, marked `# touchme`, to your shell profile. If you move the folder later, run `install.sh` again.
+It then downloads about 500 MB of AI models plus the libraries it needs, and gets the models ready for your Mac. Together they take up about 2 GB in this folder. Everything stays in this folder, apart from uv, FFmpeg, Python and uv's download cache. It also adds one line, marked `# touchme`, to your shell profile. If you move the folder later, run `install.sh` again.
 
 ## Use the interface
 
@@ -55,6 +55,9 @@ Drag along the timeline to find a good frame, then click **Preview this frame**.
 ### 3. Adjust
 
 Move the sliders and the preview follows. Switch to **Divider** and zoom in for a closer look.
+
+- **Picture** works on the whole frame. **Light** sets brightness and contrast, **Color** removes tints while keeping skin believable, and **Subject pop** lifts people, or the main object, from the background.
+- **Skin** and **Teeth** work on every face.
 
 - **Only this one** gives a video its own settings. **Use these for all videos** copies them to the rest.
 - **Save as new** keeps your settings as a profile. **Make default** starts with that profile every time.
@@ -85,28 +88,33 @@ This saves `video_retouched.mov` next to the original. The original is never cha
 | `touchme one.mov two.mov` | Retouch several videos |
 | `--profile NAME` | Use a profile saved in the interface. Without this, your default is used |
 | `--output FOLDER` | Save somewhere else |
+| `--no-color` | Leave light and color as they are, and only retouch faces |
 | `--no-teeth` | Leave teeth as they are |
 | `--help` | Show all options |
 
 Press Ctrl-C to stop. Nothing is saved for a video that didn't finish.
 
-On an M5 with 16 GB of memory, one minute of 4K video at 30 fps takes roughly 6 to 7 minutes.
+On an M5 with 16 GB of memory, one minute of 4K video at 30 fps takes roughly 8 minutes with one person, and about 13 with two.
 
 ## Good to know
 
 - Resolution, frame timing, audio and iPhone HDR are kept. Dolby Vision data and the GPS location are not.
 - Works with most videos FFmpeg can read. Results are saved as 10-bit HEVC `.mov` files.
-- Made for one face at a time.
+- Up to 10 faces are retouched in each frame. More faces take longer.
+- Videos without a face still get their light and color corrected.
+- Profiles saved before 0.3.0 keep Light, Color and Subject pop off, so their look doesn't change.
 - Neck moles are kept. A pinkish mole on the face can be mistaken for a blemish.
 - HDR10 (PQ) video isn't supported yet.
 
 ## How it works
 
-1. MediaPipe finds the face and skin in each frame.
-2. ABPN, a retouching model, suggests a soft color map that evens out bumps. A second correction calms redness and fades spots. No new skin is generated.
-3. Teeth are found by color inside the lips, then cleaned up.
-4. Motion tracking keeps each correction attached to the skin, so it doesn't flicker or slide.
-5. The corrections are applied to the original full-resolution frames.
+1. BiRefNet finds the people, or the main object, in a small copy of the video.
+2. Light and color are measured, then corrected smoothly across each shot.
+3. MediaPipe finds the faces and skin in each frame.
+4. ABPN, a retouching model, suggests a soft color map that evens out bumps. A second correction calms redness and fades spots. No new skin is generated.
+5. Teeth are found by color inside the lips, then cleaned up.
+6. Motion tracking keeps each correction attached to the skin, so it doesn't flicker or slide.
+7. The corrections are applied to the original full-resolution frames.
 
 ## Uninstall
 
@@ -119,4 +127,5 @@ Built by Corey Collins. Licensed under [Apache 2.0](LICENSE).
 ## Credits
 
 - Skin model: [ABPN](https://modelscope.cn/models/iic/cv_unet_skin_retouching_torch) by Alibaba DAMO Academy, listed as Apache 2.0. Network code in `tools/abpn` is from [ModelScope](https://github.com/modelscope/modelscope), Apache 2.0.
+- Subject detection: [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) (lite version) by Peng Zheng and others, MIT.
 - Face and skin detection: [MediaPipe](https://github.com/google-ai-edge/mediapipe), Apache 2.0.

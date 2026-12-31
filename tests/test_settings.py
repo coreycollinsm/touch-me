@@ -4,7 +4,7 @@ from retouch.settings import NATURAL, NO_PICTURE, RANGES, Profiles, Settings
 
 
 def test_natural():
-    assert Settings() == Settings(light=50, color=50, pop=50, redness=25, blemishes=42, evening=37, whitening=50, stains=50)
+    assert Settings() == Settings(light=24, color=39, pop=50, redness=25, blemishes=42, evening=37, whitening=50, stains=50)
 
 
 def test_all_at_50_is_the_look_from_0_1():

@@ -90,7 +90,7 @@ def main():
     parser = argparse.ArgumentParser(
         prog="touchme",
         description="Natural-looking color correction and face retouching for video. Your original is never changed.")
-    parser.add_argument("--version", action="version", version="touchme 0.2.0")
+    parser.add_argument("--version", action="version", version="touchme 0.3.0")
     parser.add_argument("videos", nargs="*", type=Path, metavar="VIDEO",
                         help="leave this out to open the interface in your browser")
     parser.add_argument("-o", "--output", type=Path, metavar="FOLDER",

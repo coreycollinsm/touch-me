@@ -1,6 +1,6 @@
 # touch-me 0.2.0: interface plan
 
-**Status:** Released as 0.2.0. Not yet tried on videos longer than 5 minutes.
+**Status:** Released as 0.2.0. Not yet tried on videos longer than 5 minutes. Version 0.3.0 later added the Light, Color and Subject pop sliders, whole-frame previews and retouching for every face, which changed the speeds below.
 
 ## Goal
 

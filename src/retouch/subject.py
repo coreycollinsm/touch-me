@@ -10,6 +10,11 @@ _SPREAD = np.float32([0.229, 0.224, 0.225])
 PRESENT = 0.02  # a person smaller than this share of the picture is part of the background
 
 
+def prepare():
+    """Have the Mac prepare the model now, so the first video doesn't wait for it."""
+    _session("subject.onnx", keep=True)
+
+
 class SubjectFinder:
     def __init__(self, segment):
         """`segment` is FaceFinder's body-part model: it knows what is a person."""
