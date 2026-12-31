@@ -22,7 +22,7 @@ from .scene import LOOKS, Scene
 from .settings import Settings
 from .skin import Abpn
 from .subject import SubjectFinder
-from .video import VideoInfo, VideoWriter, finish, open_video, read_frames
+from .video import VideoInfo, VideoWriter, finish, open_video, read_frames, timestamps
 
 WORKERS = 3  # frames analyzed at once; each frame in progress holds about 50 MB at 4K
 STUDY = 0.15  # the first pass, as a share of the whole job
@@ -107,14 +107,23 @@ def corrected(info: VideoInfo, frames, settings: Settings, render, people=None, 
             yield done_one()
 
 
+def captioned(info: VideoInfo, frames, lettering):
+    """Draw captions last, so color and retouching don't change them."""
+    ticks, unit = timestamps(info)
+    for number, (changed, frame) in enumerate(frames):
+        seconds = float(ticks[min(number, len(ticks) - 1)] * unit) - info.start
+        yield changed, lettering.draw(frame, seconds)
+
+
 def _apply(retoucher, frame, found):
     return retoucher.apply(frame, found) if found else frame
 
 
 def retouch_video(info: VideoInfo, output: Path, progress=lambda done, touched: None,
-                  settings: Settings = Settings()):
+                  settings: Settings = Settings(), lettering=None):
     """Saves to `output` only once everything succeeded and there was something to correct.
 
+    `lettering` draws captions, if there are any.
     `progress` gets the work done so far, counted in frames. It can raise an exception to
     stop early; nothing is saved then.
     """
@@ -132,11 +141,13 @@ def retouch_video(info: VideoInfo, output: Path, progress=lambda done, touched: 
             steps.append(corrected(info, steps[-1], settings, _apply))
         else:
             steps.append((False, frame) for frame in steps[-1])
+        if lettering:
+            steps.append(captioned(info, steps[-1], lettering))
         try:
             for changed, frame in steps[-1]:
                 writer.write(frame)
                 done += 1
-                touched += changed or bool(scene)
+                touched += changed or bool(scene) or bool(lettering)
                 progress((scene.frames if scene else 0) * before + done * (1 - before), touched)
             writer.close()
         except BaseException:
