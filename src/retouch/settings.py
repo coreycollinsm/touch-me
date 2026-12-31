@@ -6,6 +6,8 @@ import tempfile
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 
+from .captions import CaptionSettings
+
 PROFILES = Path.home() / "Library" / "Application Support" / "touch-me" / "profiles.json"
 
 # Engine strength at 50 and at 100. 0 is always off. For skin and teeth, 50 is the only look
@@ -35,9 +37,16 @@ class Settings:
     evening: float = 37
     whitening: float = 50
     stains: float = 50
+    captions: CaptionSettings = CaptionSettings()
 
     def __post_init__(self):
+        if isinstance(self.captions, dict):  # as saved in a file or sent by the page
+            object.__setattr__(self, "captions", CaptionSettings(**self.captions))
+        if not isinstance(self.captions, CaptionSettings):
+            raise ValueError("captions must be a group of settings")
         for field in fields(self):
+            if field.name == "captions":
+                continue
             value = getattr(self, field.name)
             if isinstance(value, bool) or not isinstance(value, (int, float)) \
                     or not 0 <= value <= 100:

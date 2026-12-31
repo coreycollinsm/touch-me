@@ -1,33 +1,28 @@
 """Turning speech into words with times, on this Mac."""
 
+import re
 import subprocess
-from dataclasses import dataclass
 
 import numpy as np
 
+from .captions import Word
 from .face import MODELS
 from .problem import Problem
 
 RATE = 16000
 LONGEST = 24  # seconds listened to at once; longer takes far more memory
 SHORTEST = 12
+_LETTERS = re.compile("(?!I$)[A-Z]+")
+_LETTER = re.compile("(?!I$)[A-Z][.,?!]?(?:'s)?[.,?!]?")
 _TICK = RATE // 50  # loudness is judged every 0.02 s
 UNREADABLE = ("unknown", "apple_apac")  # FFmpeg can't decode these audio tracks
-
-
-@dataclass
-class Word:
-    text: str
-    start: float  # seconds from the start of the video
-    end: float
-    sure: float = 1.0  # 0-1, how certain the model was
 
 
 def _sound(info) -> np.ndarray:
     """The first usable audio track, lined up with the video's own clock."""
     track = next((i for i, name in enumerate(info.audio) if name not in UNREADABLE), None)
     if track is None:
-        raise Problem("This video has no sound, so there is nothing to caption.")
+        return np.zeros(0, np.int16)
     raw = subprocess.run(
         ["ffmpeg", "-v", "error", "-i", str(info.path), "-map", f"0:a:{track}",
          "-af", "aresample=async=1:first_pts=0", "-ac", "1", "-ar", str(RATE),
@@ -67,7 +62,18 @@ def _words(result, offset: float) -> list[Word]:
             sure[-1].append(chance)
     for word, chances in zip(words, sure):
         word.sure = min(chances)
-    return [word for word in words if any(c.isalnum() for c in word.text)]
+    out = []
+    for word in words:
+        if not any(c.isalnum() for c in word.text):
+            continue
+        # Spelled-out names come as single letters: "T V" is TV, "U S A." is USA.
+        if out and _LETTERS.fullmatch(out[-1].text) and _LETTER.fullmatch(word.text):
+            before = out[-1]
+            before.text, before.end = before.text + word.text, word.end
+            before.sure = min(before.sure, word.sure)
+        else:
+            out.append(word)
+    return out
 
 
 def transcribe(info, progress=lambda share: None) -> list[Word]:
@@ -78,6 +84,8 @@ def transcribe(info, progress=lambda share: None) -> list[Word]:
     if not (folder / "encoder-model.int8.onnx").exists():
         raise Problem("Some AI models are missing. Run install.sh again to get them.")
     sound = _sound(info)
+    if not len(sound):
+        return []
     model = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", folder, quantization="int8",
                                 providers=["CPUExecutionProvider"]).with_timestamps()
     words = []

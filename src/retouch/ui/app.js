@@ -5,7 +5,7 @@ const KNOBS = [
   ["Teeth", [["whitening", "Whitening"], ["stains", "Stain evening"]]],
 ];
 const KEYS = KNOBS.flatMap(g => g[1].map(k => k[0]));
-const same = (a, b) => KEYS.every(k => a[k] === b[k]);
+const same = (a, b) => KEYS.every(k => a[k] === b[k]) && sameCaptions(a.captions, b.captions);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 const S = {
@@ -17,7 +17,7 @@ const cur = () => S.videos.find(v => v.id === S.sel);
 const eff = v => (v && v.own) || S.shared;
 const prof = name => S.profiles.find(p => p.name === name) || S.profiles[0];
 const last = v => Math.max(0, v.n - 1);
-const isSaved = v => !!S.saved[v.id] && same(S.saved[v.id].v, eff(v).v);
+const isSaved = v => !!S.saved[v.id] && same(S.saved[v.id].v, eff(v).v) && (!eff(v).v.captions.on || !v.cap || v.cap.mark === S.saved[v.id].words);
 const lookKey = v => (isSaved(v) ? S.saved[v.id].output + " " : "") + KEYS.map(k => eff(v).v[k]).join();
 const wanted = v => isSaved(v) || v.frames.has(v.f);
 const inClip = v => !!v.clip && v.clip.key === lookKey(v) && v.f >= v.clip.first && v.f < v.clip.first + v.clip.count;
@@ -51,6 +51,7 @@ let busyUntil = 0, loading = false, retouching = false, moved = 0;
 /* Fetches whatever the current frame still needs, one thing at a time. */
 async function fill() {
   const v = cur(); if (!v || !v.n) return;
+  fillCaptions(v);
   if (!loading && !playing && !originals.has(at(v)) && performance.now() - moved > 80 && v.failed !== v.f) {
     loading = true; const k = at(v), f = v.f;
     try { originals.put(k, await picture(await call(`frame?id=${v.id}&n=${f}`))); } catch { v.failed = f; }
@@ -120,7 +121,7 @@ function statusOf(v) {
   if (q.status === "noface") return ["warn", "No face found, nothing saved"];
   if (S.saved[v.id]) return ["warn", "Settings changed since saving"];
   if (q.status === "stopped") return ["warn", "Stopped, nothing saved"];
-  return ["", v.own ? "Own settings" : "Ready"];
+  return ["", (v.own ? "Own settings" : "Ready") + (eff(v).v.captions.on ? ", captions on" : "")];
 }
 function drawThumb(g, v, i, x, y, w, h) {
   const tw = v.strip.width / v.thumbs, th = v.strip.height, k = Math.min(tw / w, th / h);
@@ -155,7 +156,7 @@ $("outReset").onclick = async () => { useState(await post("set_folder", { clear:
 
 /* ---------- running the queue ---------- */
 async function startRun() {
-  stopFilm(); useProgress(await post("run", { videos: toDo().map(v => ({ id: v.id, settings: eff(v).v })) }));
+  await finishTyping(); stopFilm(); useProgress(await post("run", { videos: toDo().map(v => ({ id: v.id, settings: eff(v).v })) }));
   render(); followRun();
 }
 async function followRun() {
@@ -213,6 +214,7 @@ function renderSettings() {
   $("profLinks").replaceChildren(...links.map(([t, f]) => { const b = document.createElement("button"); b.type = "button"; b.className = "text"; b.textContent = t; b.onclick = f; return b; }));
   KEYS.forEach(k => { const x = s.v[k], r = $("k-" + k); r.value = x; r.style.setProperty("--v", x + "%"); $("o-" + k).textContent = x || "Off"; });
   $("reset").style.visibility = edited ? "visible" : "hidden";
+  renderCaptions(v, s.v.captions);
 }
 async function saveProfile(name, v, text, undo) {
   useState(await post("save_profile", { name, settings: v })); render(); if (text) toast(text, undo);
@@ -340,9 +342,12 @@ function renderOver() {
   $("savedAs").textContent = saved ? `Saved as ${S.saved[v.id].output}` : ""; $("reveal").hidden = !saved;
   const still = want && !saved && !playing && !making;
   const live = saved ? "This is the saved video. Move a slider to try something else." : playing && reel.two || (state === "" && !still) ? "Showing 2 seconds with these settings." : state === "" ? "Live: the preview follows the sliders." : state === "working" || state === "moving" ? "Making the preview." : "Preview a frame to see your changes live.";
+  const words = captionsLive(v); $("tagNew").textContent = words && !(filmShows(v) ? reel.two : look && want) ? "Captions only" : "Retouched";
   if ($("live").textContent !== live) { $("live").textContent = live; $("live").classList.toggle("on", state === "" && !saved); }
-  if (o.dataset.state === state) return; o.dataset.state = state;
-  if (state === "ask") { o.innerHTML = `<button class="primary">Preview this frame</button>`; o.firstChild.onclick = preview; }
+  const face = words && (state === "ask" || state === "plain") ? "" : state; // the picture is worth seeing for its captions
+  if (o.dataset.state === face) return; o.dataset.state = face;
+  if (face === "") o.innerHTML = "";
+  else if (state === "ask") { o.innerHTML = `<button class="primary">Preview this frame</button>`; o.firstChild.onclick = preview; }
   else if (state === "working") o.innerHTML = `<span>Retouching this frame</span><progress></progress>`;
   else if (state === "moving") { o.innerHTML = `<span>Retouching 2 seconds</span><progress id="moveBar" value="0"></progress><button>Cancel</button>`; o.lastChild.onclick = () => post("cancel"); }
   else o.innerHTML = { "": "", plain: "<span>Not retouched yet</span>", loading: "", gone: "<span>The saved video can't be opened</span>", paused: "<span>Previews are paused while the queue runs</span>", opening: "<span>Opening the video</span>", noface: "<span>No face found in this frame</span>", broken: "<span>This video can't be opened</span>" }[state];
@@ -372,23 +377,28 @@ function paint([g, w, h], v, from, look, dim, right) {
   else if (full) g.drawImage(full, x, y, iw, ih);
   else if (v.strip) drawThumb(g, v, Math.min(v.thumbs - 1, Math.floor(v.f / v.n * v.thumbs)), x, y, iw, ih);
   if (look && full && !moving) { const [x0, y0, x1, y1] = look.box, k = iw / v.w; g.drawImage(look.image, x + x0 * k, y + y0 * k, (x1 - x0) * k, (y1 - y0) * k); }
+  if (right) drawCaption(g, v, x, y, iw, ih, from);
   if (dim) { g.fillStyle = "rgba(13,13,13,.82)"; g.fillRect(from, 0, w, h); }
   g.restore();
 }
 function drawStage() {
   const v = cur(); if (!v) return;
-  const look = wanted(v) && looks.get(at(v)), wipe = S.view === "wipe", shown = filmShows(v) ? reel.two : look, split = shown ? S.wipe : .5;
-  const b = fitCanvas($("cvB")); b[0].clearRect(0, 0, b[1], b[2]);
+  const look = wanted(v) && looks.get(at(v)), wipe = S.view === "wipe", result = (filmShows(v) ? reel.two : look) || captionsLive(v), split = result ? S.wipe : .5;
+  shown = null; const b = fitCanvas($("cvB")); b[0].clearRect(0, 0, b[1], b[2]);
   if (wipe) { paint(b, v, 0); b[0].clearRect(b[1] * split, 0, b[1], b[2]); }
   else { const a = fitCanvas($("cvA")); a[0].clearRect(0, 0, a[1], a[2]); paint(a, v, 0); }
-  paint(b, v, wipe ? b[1] * split : 0, look, !shown, true);
-  $("wipe").style.left = split * 100 + "%"; $("wipe").setAttribute("aria-valuenow", Math.round(split * 100)); $("wipe").style.visibility = shown ? "" : "hidden";
+  paint(b, v, wipe ? b[1] * split : 0, look, !result, true); hideCaption();
+  $("wipe").style.left = split * 100 + "%"; $("wipe").setAttribute("aria-valuenow", Math.round(split * 100)); $("wipe").style.visibility = result ? "" : "hidden";
 }
 function drawStrip() {
   const v = cur(); if (!v) return;
   const [g, w, h] = fitCanvas($("strip")); g.clearRect(0, 0, w, h); if (!v.strip) return;
   const n = Math.max(1, Math.ceil(w / (h * (v.w > v.h ? 1.6 : .8)))), cw = w / n;
   for (let i = 0; i < n; i++) drawThumb(g, v, Math.floor((i + .5) / n * v.thumbs), i * cw, 0, cw - 1, h);
+  if (captionsLive(v)) { // where the captions are
+    const d = devicePixelRatio || 1; g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(0, h - 7 * d, w, 7 * d); g.fillStyle = "#8ab8ff";
+    for (const c of v.cap.list) g.fillRect(c.start / v.dur * w, h - 5 * d, Math.max(1, (Math.min(c.end, v.dur) - c.start) / v.dur * w - d), 3 * d);
+  }
 }
 function renderTime() {
   const v = cur(); if (!v) return; const now = v.n ? v.f / v.n * v.dur : 0;
@@ -446,7 +456,7 @@ document.addEventListener("keydown", e => {
   if ($("dlg").open || !cur() || e.metaKey || e.ctrlKey || e.altKey) return;
   const dir = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (e.target === $("wipe") && dir) { S.wipe = clamp(S.wipe + dir * .02, .02, .98); dirty = true; e.preventDefault(); return; }
-  if (e.target.matches("input, select")) return;
+  if (e.target.matches("input, select") || e.target.isContentEditable || e.target === $("cap")) return;
   if (e.key === " " && !e.target.matches("button")) { play(); e.preventDefault(); }
   if (dir) { seek(cur().f + dir * (e.shiftKey ? 10 : 1)); e.preventDefault(); }
 });
@@ -465,5 +475,5 @@ function toast(text, undo, stay) {
   S.shared = old.shared || { profile: S.def, v: { ...prof(S.def).v } }; S.view = old.view || "side";
   st.videos.forEach(i => addVideo(i, (old.videos || []).find(o => o.id === i.id)));
   if (S.videos.some(v => v.id === old.sel)) S.sel = old.sel;
-  buildSliders(); render(); addEventListener("resize", () => { drawStrip(); dirty = true; }); addEventListener("pagehide", remember); loop(); if (S.running) followRun();
+  buildSliders(); buildCaptions(); render(); addEventListener("resize", () => { drawStrip(); dirty = true; }); addEventListener("pagehide", remember); loop(); if (S.running) followRun();
 })();

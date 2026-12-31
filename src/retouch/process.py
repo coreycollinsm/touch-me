@@ -12,9 +12,11 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from .captions import srt
 from .face import FaceFinder
 from .frame import FrameRetoucher
 from .grade import grade
+from .lettering import Lettering
 from .output import output_path
 from .people import People
 from .problem import Problem
@@ -22,6 +24,7 @@ from .scene import LOOKS, Scene
 from .settings import Settings
 from .skin import Abpn
 from .subject import SubjectFinder
+from .transcript import Transcript
 from .video import VideoInfo, VideoWriter, finish, open_video, read_frames, timestamps
 
 WORKERS = 3  # frames analyzed at once; each frame in progress holds about 50 MB at 4K
@@ -165,7 +168,8 @@ def retouch_video(info: VideoInfo, output: Path, progress=lambda done, touched: 
 
 def retouch_file(source: Path, folder: Path | None, settings: Settings, progress) -> Path:
     """Check everything, retouch, and return where the result was saved."""
-    if not (settings.picture or settings.skin or settings.teeth):
+    wanted = settings.captions
+    if not (settings.picture or settings.skin or settings.teeth or wanted.on):
         raise Problem("Everything is turned off in these settings, so there is nothing to do.")
     info = open_video(source)
     folder = folder or source.parent
@@ -177,8 +181,20 @@ def retouch_file(source: Path, folder: Path | None, settings: Settings, progress
     free = shutil.disk_usage(folder).free / 1e9
     if free < needed:
         raise Problem(f"Not enough disk space: about {needed:.1f} GB needed, {free:.1f} GB free.")
-    output = output_path(source, folder)
-    _, touched = retouch_video(info, output, progress, settings)
+    output = output_path(source, folder, wanted.on and wanted.file)
+    lettering, captions = None, []
+    if wanted.on:
+        # Listening comes first, so its model is gone from memory before retouching starts.
+        transcript = Transcript.of(info, lambda share: progress(0, 0))
+        captions = transcript.captions(wanted)
+        if captions:
+            lettering = Lettering(captions, wanted, info.width, info.height, info.is_hlg,
+                                  transcript.position)
+        elif not (settings.picture or settings.skin or settings.teeth):
+            raise Problem("No speech was found, so there is nothing to caption.")
+    _, touched = retouch_video(info, output, progress, settings, lettering)
+    if touched and captions and wanted.file:
+        output.with_suffix(".srt").write_text(srt(captions), encoding="utf-8")
     if not touched:
         raise NoFace("No face was found, so no new video was saved.")
     return output

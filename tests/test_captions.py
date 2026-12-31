@@ -1,9 +1,10 @@
 import numpy as np
 import pytest
 
-from retouch.captions import STYLES, Caption, CaptionSettings, group, srt
+from retouch.captions import STYLES, Caption, CaptionSettings, Word, group, srt
 from retouch.lettering import Lettering
-from retouch.speech import RATE, Word, pieces
+from retouch.speech import RATE, pieces
+from retouch.transcript import Transcript
 
 
 def said(text, gap=0.3, start=0.0):
@@ -75,3 +76,99 @@ def test_bad_settings_are_refused():
     for bad in (dict(style="x"), dict(size=101), dict(color="red"), dict(length=5)):
         with pytest.raises(ValueError):
             CaptionSettings(**bad)
+
+
+LINES = "I have uh a lot of stained teeth. If you look at me, I got really dry skin today."
+
+
+def texts(transcript, style="clean"):
+    return [c.text for c in transcript.captions(CaptionSettings(style))]
+
+
+def ordered(transcript):
+    return all(a.start <= b.start + 1e-6 for a, b in zip(transcript.words, transcript.words[1:]))
+
+
+def test_fixing_words_leaves_the_other_captions_alone():
+    t = Transcript(said(LINES))
+    before = texts(t)
+    at = before.index("If you look at me,")
+    caption = t.captions(CaptionSettings())[at]
+    t.retype(caption, "If you look over here at me,")
+    after = texts(t)
+    assert after[at] == "If you look over here at me," and ordered(t)
+    assert after[:at] == before[:at] and after[at + 1:] == before[at + 1:]
+    kept = t.captions(CaptionSettings())[at]
+    assert kept.words[0].start == caption.words[0].start  # words that stay keep their time
+    assert kept.words[-1].start == caption.words[-1].start
+    assert "OVER" in " ".join(texts(t, "bold")).upper()
+    t.undo()
+    assert texts(t) == before
+
+
+def test_emptying_splitting_and_joining():
+    t = Transcript(said(LINES))
+    before = texts(t)
+    first = t.captions(CaptionSettings())[0]
+    assert first.words[2].text == "a"  # after a hidden "uh"
+    t.split(first, 2)
+    assert texts(t)[:2] == ["I have", first.text.removeprefix("I have ")]
+    t.join(*t.captions(CaptionSettings())[:2])
+    assert texts(t) == before
+    now = t.captions(CaptionSettings())
+    t.join(now[0], now[1])  # longer than usual, but it was asked for
+    assert texts(t)[0] == f"{before[0]} {before[1]}"
+    t.retype(t.captions(CaptionSettings())[0], "  ")
+    assert before[0] not in texts(t)
+    t.reset()
+    assert texts(t) == before and not t.edited
+    t.undo()
+    assert t.edited
+
+
+def test_typed_fillers_are_kept_and_typing_does_not_split():
+    t = Transcript(said("Well that was fun."))
+    place = t.retype(t.captions(CaptionSettings())[0], "Um, that was a very long day full of fun and games.")
+    assert len(t.captions(CaptionSettings(), place)) == 1
+    assert texts(t)[0].startswith("Um, that")
+
+
+def test_changes_are_remembered_with_the_video(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from retouch import speech, transcript
+    monkeypatch.setattr(transcript, "FOLDER", tmp_path / "captions")
+    heard = []
+    monkeypatch.setattr(speech, "transcribe", lambda info, progress: heard.append(1) or said(LINES))
+    video = tmp_path / "a.mov"
+    video.write_bytes(b"video" * 1000)
+    t = Transcript.of(SimpleNamespace(path=video))
+    t.retype(t.captions(CaptionSettings())[0], "Something else.")
+    t.move((0.5, 0.2))
+    video = video.rename(tmp_path / "renamed.mov")
+    again = Transcript.of(SimpleNamespace(path=video))
+    assert texts(again) == texts(t) and again.position == (0.5, 0.2) and len(heard) == 1
+    again.reset()
+    assert texts(again) == texts(Transcript(said(LINES)))
+
+
+def test_spelled_letters_become_one_word():
+    from types import SimpleNamespace
+
+    from retouch.speech import _words
+
+    said = " the| T| V's| on| and| I| B| C| know| U| S| A|.| O| K".split("|")
+    n = range(len(said))
+    result = SimpleNamespace(tokens=said, timestamps=[i / 2 for i in n], logprobs=[0] * len(said),
+                             end_timestamps=[i / 2 + .4 for i in n])
+    words = _words(result, 0)
+    assert [w.text for w in words] == ["the", "TV's", "on", "and", "I", "BC", "know", "USA.", "OK"]
+    assert (words[1].start, words[1].end) == (.5, 1.4)
+
+
+def test_no_caption_flashes_by():
+    text = "this is a quick test of the captions,"
+    times = [1.36, 1.5, 1.7, 1.8, 2.16, 2.4, 2.6, 2.75, 3.36]
+    words = [Word(t, a, b, 1) for t, a, b in zip(text.split(), times, times[1:])]
+    shown = group(words, CaptionSettings("bold"))
+    assert len(shown) > 1 and all(c.end - c.start > .5 for c in shown)

@@ -42,6 +42,8 @@
         <span class="tag" id="tagNew">Retouched</span>
         <div class="wipe" id="wipe" role="slider" tabindex="0" aria-label="Divider position" aria-valuemin="0" aria-valuemax="100"></div>
         <div class="over" id="over"></div>
+        <div class="guide" id="guide" hidden></div>
+        <div class="cap" id="cap" tabindex="0" role="group" aria-label="Caption. Drag it, or use the arrow keys, to move it." title="Drag to move" hidden></div>
         <span class="busy" id="busy" hidden>Updating</span>
       </div>
       <div class="empty" id="empty">
@@ -59,6 +61,7 @@
       <output id="time"></output>
       <span class="gap"></span>
       <span class="note" id="savedAs"></span>
+      <button id="capHome" hidden>Reset caption position</button>
       <button id="reveal" hidden>Show in Finder</button>
       <button id="pvClip">Preview 2 seconds</button>
       <button id="pvFrame">Preview this frame</button>
@@ -73,6 +76,10 @@
   <aside class="settings" aria-label="Settings">
     <fieldset id="fs">
       <h2>Settings</h2>
+      <div class="seg wide tabs" role="group" aria-label="Which settings">
+        <button type="button" data-tab="look">Look</button><button type="button" data-tab="captions">Captions</button>
+      </div>
+      <div id="general">
       <div class="seg wide" role="group" aria-label="Who these settings are for">
         <button data-scope="shared">All videos</button><button data-scope="own">Only this one</button>
       </div>
@@ -83,8 +90,37 @@
       <select id="profile"></select>
       <div class="links" id="profLinks"></div>
 
-      <p class="live" id="live" role="status"></p>
-      <div id="sliders"></div>
+      </div>
+      <div id="lookPane">
+        <p class="live" id="live" role="status"></p>
+        <div id="sliders"></div>
+      </div>
+      <div id="capPane" hidden>
+        <label class="switch"><input type="checkbox" id="capOn" role="switch"><span>Add captions</span></label>
+        <p class="note" id="capNote" role="status"></p>
+        <div id="capOpts" hidden>
+          <div class="seg wide" role="group" aria-label="Captions">
+            <button type="button" data-part="style">Style</button><button type="button" data-part="words">Words</button>
+          </div>
+          <div id="capStyle">
+            <div class="cards" id="cards" role="group" aria-label="Caption style"></div>
+            <div class="sl"><div><label for="capSize">Size</label><output id="capSizeOut"></output></div><input type="range" id="capSize" min="0" max="100"></div>
+            <p class="lab" id="colorLab">Text color</p>
+            <div class="swatches" id="swatches" role="group" aria-labelledby="colorLab"></div>
+            <p class="lab">Words at a time</p>
+            <div class="seg wide" role="group" aria-label="Words at a time">
+              <button type="button" data-len="0">Fewer</button><button type="button" data-len="1">Normal</button><button type="button" data-len="2">More</button>
+            </div>
+            <label class="check"><input type="checkbox" id="capFillers"> Show “um” and “uh”</label>
+            <label class="check"><input type="checkbox" id="capFile"> Also save a caption file (.srt)</label>
+          </div>
+          <div id="capWords" hidden>
+            <p class="note">Click a line to jump to it, then type to fix it. <b>Return</b> splits a line. <b>Delete</b> at the start joins it to the one above.</p>
+            <ol id="lines"></ol>
+            <button type="button" class="text" id="capReset">Undo all my edits</button>
+          </div>
+        </div>
+      </div>
       <button class="text" id="reset">Reset to profile</button>
     </fieldset>
     <p class="note" id="lockNote" hidden>Settings are locked while the queue runs.</p>
@@ -103,6 +139,7 @@
 </dialog>
 <div id="toast" role="status"></div>
 
+<script src="captions.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

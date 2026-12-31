@@ -72,9 +72,12 @@ def test_adding_videos(page, tmp_path):
 def test_profiles_and_folder(page, tmp_path):
     values = dict(light=50, color=0, pop=20, redness=80, blemishes=50, evening=50, whitening=0, stains=0)
     state = json.loads(page("/api/save_profile", {"name": "Bold", "settings": values})[1])
-    assert state["profiles"][1] == {"name": "Bold", "builtin": False, "v": values}
+    saved = state["profiles"][1]
+    assert saved["name"] == "Bold" and not saved["builtin"] and values.items() <= saved["v"].items()
+    assert saved["v"]["captions"]["on"] is False
     assert page("/api/save_profile", {"name": "Natural", "settings": values})[0] == 400
     assert page("/api/save_profile", {"name": "X", "settings": {"redness": 500}})[0] == 400
+    assert page("/api/save_profile", {"name": "X", "settings": {"captions": {"style": "?"}}})[0] == 400
     page.app.chosen = [str(tmp_path)]
     page("/api/set_folder", {})
     assert server.App(tmp_path / "s" / "profiles.json").folder == tmp_path  # remembered
@@ -138,3 +141,26 @@ def test_playing(page, tmp_path):
     status, video = page(f"/api/play?id={key}&n=10")
     assert status == 200 and video[4:8] == b"ftyp"
     assert page(f"/api/play?id={key}&n=10&saved=1")[0] == 400  # nothing saved yet
+
+
+def test_editing_captions(page, tmp_path, monkeypatch):
+    from retouch import speech, transcript
+    from retouch.captions import Word
+    monkeypatch.setattr(transcript, "FOLDER", tmp_path / "captions")
+    words = "Hello there my friend. How are you today?".split()
+    monkeypatch.setattr(speech, "transcribe", lambda info, progress: [
+        Word(w, i * 0.1, i * 0.1 + 0.08) for i, w in enumerate(words)])
+    page.app.chosen = [make_video(tmp_path / "a.mov")]
+    key = json.loads(page("/api/add", {})[1])["added"][0]["id"]
+    ask = {"id": key, "settings": {"captions": {"on": True}}}
+    now = json.loads(page("/api/captions", ask)[1])
+    assert [c["text"] for c in now["list"]] == ["Hello there my friend.", "How are you today?"]
+    change = {"kind": "retype", "at": 1, "text": "How are <b>you</b>?", "version": now["version"]}
+    after = json.loads(page("/api/captions", {**ask, "change": change})[1])
+    assert after["list"][1]["text"] == "How are <b>you</b>?" and after["edited"]
+    assert page("/api/captions", {**ask, "change": change})[0] == 400  # that version is gone
+    assert page("/api/captions", {**ask, "change": {"kind": "move", "to": [2, 0]}})[0] == 400
+    assert page("/api/captions", {**ask, "change": {"kind": "explode"}})[0] == 400
+    status, image = page("/api/sticker", {**ask, "at": 1})
+    assert status == 200 and image[1:4] == b"PNG"
+    assert page("/api/sticker", {**ask, "at": 9})[0] == 400

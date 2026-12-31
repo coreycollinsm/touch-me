@@ -7,8 +7,10 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import replace
 from pathlib import Path
 
+from .captions import STYLES
 from .problem import Problem
 from .settings import Profiles
 
@@ -90,7 +92,7 @@ def main():
     parser = argparse.ArgumentParser(
         prog="touchme",
         description="Natural-looking color correction and face retouching for video. Your original is never changed.")
-    parser.add_argument("--version", action="version", version="touchme 0.3.0")
+    parser.add_argument("--version", action="version", version="touchme 0.4.0")
     parser.add_argument("videos", nargs="*", type=Path, metavar="VIDEO",
                         help="leave this out to open the interface in your browser")
     parser.add_argument("-o", "--output", type=Path, metavar="FOLDER",
@@ -98,6 +100,10 @@ def main():
     parser.add_argument("--no-teeth", action="store_true", help="leave teeth as they are")
     parser.add_argument("--no-color", action="store_true",
                         help="leave light and color as they are, and only retouch faces")
+    parser.add_argument("--captions", choices=STYLES, metavar="STYLE",
+                        help=f"add captions: {', '.join(STYLES)}")
+    parser.add_argument("--no-captions", action="store_true", help="leave captions out")
+    parser.add_argument("--srt", action="store_true", help="also save the captions as a separate file")
     parser.add_argument("--profile", metavar="NAME",
                         help="use saved settings (without this, your default profile)")
     args = parser.parse_args()
@@ -106,7 +112,8 @@ def main():
         if not shutil.which(tool):
             sys.exit("FFmpeg is missing. Run: brew install ffmpeg")
     if not args.videos:
-        if args.output or args.no_teeth or args.no_color or args.profile:
+        if args.output or args.no_teeth or args.no_color or args.profile \
+                or args.captions or args.no_captions or args.srt:
             parser.error("these options need a video")
         from .server import serve
         log = quiet()
@@ -132,6 +139,16 @@ def main():
         settings = settings.without_teeth()
     if args.no_color:
         settings = settings.without_color()
+    captions = settings.captions
+    if args.captions:
+        captions = replace(captions, on=True, style=args.captions)
+    if args.srt:
+        if not captions.on:
+            parser.error("--srt needs captions. Add --captions clean, for example.")
+        captions = replace(captions, file=True)
+    if args.no_captions:
+        captions = replace(captions, on=False)
+    settings = replace(settings, captions=captions)
     if shutil.which("caffeinate"):  # keep the Mac awake until we finish
         subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
 

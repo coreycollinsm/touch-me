@@ -18,6 +18,7 @@ class Item:
     path: Path
     frames: int
     settings: Settings
+    words: str = ""  # which wording and position was saved
     status: str = "waiting"  # then running, and one of: done, noface, failed, stopped
     done: int = 0
     message: str = ""
@@ -26,7 +27,7 @@ class Item:
     def describe(self):
         return {"id": self.id, "status": self.status, "p": min(1, self.done / max(self.frames, 1)),
                 "message": self.message, "output": self.output and self.output.name,
-                "v": asdict(self.settings)}
+                "v": asdict(self.settings), "words": self.words}
 
 
 class Queue:

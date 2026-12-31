@@ -1,6 +1,6 @@
 [project]
 name = "touch-me"
-version = "0.3.0"
+version = "0.4.0"
 description = "Local, natural-looking light, color and face retouching for video"
 readme = "README.md"
 license = "Apache-2.0"

@@ -6,19 +6,25 @@ import subprocess
 import threading
 import traceback
 import webbrowser
+from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import count
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import cv2
+
+from .lettering import Lettering
 from .play import Player
 from .preview import Clip, Previewer
 from .problem import Problem, Stopped
 from .queue import Item, Queue
 from .settings import NATURAL, PROFILES, Profiles, Settings
+from .transcript import Transcript
 
 PAGE = Path(__file__).with_name("ui")
 FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+         "/captions.js": ("captions.js", "text/javascript"),
          "/style.css": ("style.css", "text/css")}
 PORT = 8765  # or any free one if this is taken
 
@@ -53,6 +59,8 @@ class App:
         self.player = Player()
         self.queue = Queue()
         self.results: dict[str, tuple[Item, Clip | None]] = {}  # latest per video
+        self.transcripts: dict[str, Transcript] = {}
+        self._listening = threading.Lock()  # one video at a time
         self._moving = threading.Lock()  # one two-second preview at a time
         self._cancel, self._progress = threading.Event(), 0.0
         self._ids = count(1)
@@ -105,7 +113,7 @@ class App:
         return {"session": self.session, "folder": folder,
                 "videos": [self.describe(c) for c in self.clips.values()],
                 "default": self.profiles.default, **self.progress(),
-                "profiles": [{"name": n, "builtin": n == NATURAL, "v": vars(self.profiles.get(n))}
+                "profiles": [{"name": n, "builtin": n == NATURAL, "v": asdict(self.profiles.get(n))}
                              for n in self.profiles.names()]}
 
     @staticmethod
@@ -118,6 +126,10 @@ class App:
         """How the queue and the two-second preview are getting on."""
         for item in self.queue.items:
             if item.status == "done" and self.results.get(item.id, (None,))[0] is not item:
+                if item.settings.captions.on and item.id in self.clips:
+                    if item.id not in self.transcripts:  # the queue listened to it and kept it
+                        self.transcripts[item.id] = Transcript.of(self.clips[item.id].info)
+                    item.words = self.transcripts[item.id].mark
                 self.results[item.id] = (item, None)
         return {"running": self.queue.running, "left": self.queue.seconds_left(),
                 "queue": [i.describe() for i in self.queue.items],
@@ -149,6 +161,64 @@ class App:
             self._progress = 0.0
             return self.player.two_seconds(clip, number, settings, self.preview, progress)
 
+    def transcript(self, id) -> Transcript:
+        clip = self.clip(id)
+        with self._listening:
+            if id not in self.transcripts:
+                self.idle()  # the speech model would crowd out the retouching
+                self.transcripts[id] = Transcript.of(clip.info)
+            return self.transcripts[id]
+
+    def captions(self, id, settings, change=None):
+        """The captions of a video, after making a change to them if there is one."""
+        words = self.transcript(id)
+        look, whole = Settings(**settings).captions, None
+        if change:
+            self.idle()
+            kind = change["kind"]
+            if kind in ("retype", "split", "join"):
+                now = words.captions(look, change.get("whole"))
+                at = int(change["at"])
+                if not 0 <= at < len(now) or change["version"] != words.version:
+                    raise Problem("The captions changed in the meantime. Try that again.")
+                if kind == "retype":
+                    place = words.retype(now[at], str(change["text"]))
+                    whole = place if change.get("typing") and place[1] > place[0] else None
+                elif kind == "split":
+                    words.split(now[at], int(change["word"]))
+                elif at:
+                    words.join(now[at - 1], now[at])
+            elif kind == "move":
+                words.move(change["to"])
+            elif kind in ("reset", "undo"):
+                getattr(words, kind)()
+            else:
+                raise Problem("Bad request.")
+        return {"version": words.version, "mark": words.mark, "edited": words.edited, "position": words.position,
+                "whole": whole, "list": [
+                    {"text": c.text, "start": c.start, "end": c.end,
+                     "says": [w.start for w in c.words], "mine": any(w.mine for w in c.words)}
+                    for c in words.captions(look, whole)]}
+
+    def sticker(self, id, settings, at, said, whole=None):
+        """One drawn caption: (PNG, its width and height and empty edge as shares of the frame,
+        and where its middle and bottom go)."""
+        info, words = self.clip(id).info, self.transcript(id)
+        look = Settings(**settings).captions
+        captions = words.captions(look, whole)
+        if not 0 <= at < len(captions):
+            raise Problem("There is no such caption.")
+        scale = min(1, 1920 / max(info.width, info.height))
+        width, height = round(info.width * scale), round(info.height * scale)
+        letters = Lettering(captions, look, width, height, info.is_hlg, words.position)
+        picture, edge = letters.sticker(at, said)
+        ok, data = cv2.imencode(".png", picture[..., [2, 1, 0, 3]])
+        if not ok:
+            raise RuntimeError("Could not draw this caption")
+        tall, wide = picture.shape[:2]
+        return data.tobytes(), [wide / width, tall / height, edge / width, edge / height,
+                                *letters.position]
+
     def cancel(self):
         self._cancel.set()
         return {}
@@ -178,6 +248,7 @@ class App:
                                       for i in self.queue.items):
             raise Problem("Stop the queue before removing this video.")
         self.results.pop(id, None)
+        self.transcripts.pop(id, None)
         self.clips.pop(id, None)
         return {}
 
@@ -206,7 +277,7 @@ class App:
         return self.state()
 
 
-POSTS = {"add", "remove", "run", "stop", "cancel", "reveal", "set_folder", "save_profile", "delete_profile",
+POSTS = {"captions", "add", "remove", "run", "stop", "cancel", "reveal", "set_folder", "save_profile", "delete_profile",
          "default_profile"}
 
 
@@ -351,6 +422,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply({"face": False})
             box, picture = found
             return self.reply(picture, "image/jpeg", headers=[("X-Box", ",".join(map(str, box)))])
+        if name == "sticker":
+            image, place = self.app.sticker(data["id"], data["settings"], int(data["at"]),
+                                            int(data.get("said", 0)), data.get("whole"))
+            return self.reply(image, "image/png",
+                              headers=[("X-Place", ",".join(f"{x:.6f}" for x in place))])
         if name in POSTS:
             return self.reply(getattr(self.app, name)(**data))
         self.reply({"error": "Not found"}, status=404)

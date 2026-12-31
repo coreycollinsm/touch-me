@@ -12,7 +12,7 @@ import uharfbuzz as hb
 from PIL import Image, ImageDraw, ImageFont
 
 from .captions import EARLY, LOW, STYLES, Caption, CaptionSettings
-from .color import from_linear, srgb_decode
+from .color import from_linear, srgb_decode, to_screen
 
 FONTS = Path(__file__).parent / "fonts"
 # White text on HDR video, where 1.0 is white paper. Brighter glares on an HDR screen, and
@@ -110,6 +110,15 @@ class Lettering:
         said = self.captions[at].saying(seconds) if self.settings.style == "highlight" else 0
         return at, said
 
+    def sticker(self, at: int, said: int = 0) -> tuple[np.ndarray, int]:
+        """A caption by itself as a see-through picture, for the page to lay over a video.
+        Returns red, green, blue and alpha from 0 to 255, and how wide its empty edge is."""
+        color, through, edge = self._sheet(at, said)
+        shown = to_screen((color / np.maximum(through, 1e-4) + 0.5).clip(0, 65535)
+                          .astype(np.uint16), self.hlg)
+        both = np.concatenate([shown, through], axis=2)
+        return (both.clip(0, 1) * 255 + 0.5).astype(np.uint8), edge
+
     def draw(self, frame: np.ndarray, seconds: float) -> np.ndarray:
         """The frame with its caption. The given frame isn't changed."""
         now = self.showing(seconds)
@@ -156,7 +165,8 @@ class Lettering:
         spots, width = font.place(word, self._look.tracking)
         return (font, spots), width
 
-    def _picture(self, at, said) -> _Picture:
+    def _sheet(self, at, said) -> tuple[np.ndarray, np.ndarray, int]:
+        """(colors, how solid they are, width of the empty edge)"""
         look, size = self._look, self._size
         words = [w.text.upper() if look.capitals else w.text for w in self.captions[at].words]
         room = min(self.width * 0.88, self._style.wrap * size)
@@ -213,7 +223,11 @@ class Lettering:
         lay(fill, main, look.strength)
         if spoken.any():
             lay(spoken, chosen)
+        return color, through, edge
 
+    def _picture(self, at, said) -> _Picture:
+        color, through, edge = self._sheet(at, said)
+        tall, wide = through.shape[:2]
         # Keep the caption itself inside the picture; its soft shadow may run off the edge.
         middle, bottom = self.position
         x, y = round(middle * self.width - wide / 2), round(bottom * self.height - tall + edge)
